@@ -3,6 +3,9 @@ import { computed } from 'vue'
 import type { ElementBox } from '@/domain/geometry'
 import type { DeviceElement } from '@/domain/panelContent'
 import DeviceFrame from './DeviceFrame.vue'
+import { usePrint } from '../printStyles'
+
+const print = usePrint()
 
 /** Residual-current device: a lever (up = on) and a round test button "T". */
 const props = defineProps<{
@@ -30,6 +33,7 @@ const buttonY = computed(() => props.box.y + 620)
       :height="SLOT_H"
       rx="8"
       class="slot"
+      v-bind="print?.slot"
       pointer-events="none"
     />
     <rect
@@ -40,19 +44,34 @@ const buttonY = computed(() => props.box.y + 620)
       rx="8"
       class="lever"
       :class="{ on: element.on }"
+      v-bind="print?.lever(element.on)"
       pointer-events="none"
     />
     <text
       :x="cx"
       :y="leverY + LEVER_H / 2 + 13"
       class="glyph"
+      v-bind="print?.glyph(36)"
       text-anchor="middle"
       pointer-events="none"
     >
       {{ element.on ? 'I' : 'O' }}
     </text>
-    <circle :cx="cx" :cy="buttonY" r="38" class="test-button" pointer-events="none" />
-    <text :x="cx" :y="buttonY + 13" class="glyph t" text-anchor="middle" pointer-events="none"
+    <circle
+      :cx="cx"
+      :cy="buttonY"
+      r="38"
+      class="test-button"
+      v-bind="print?.testButton"
+      pointer-events="none"
+    />
+    <text
+      :x="cx"
+      :y="buttonY + 13"
+      class="glyph t"
+      v-bind="print?.glyphDark(36)"
+      text-anchor="middle"
+      pointer-events="none"
       >T</text
     >
     <text
@@ -60,6 +79,7 @@ const buttonY = computed(() => props.box.y + 620)
       :y="slotY + 34"
       class="io"
       :class="{ active: element.on }"
+      v-bind="print?.io(element.on)"
       text-anchor="middle"
       pointer-events="none"
       >I</text
@@ -69,6 +89,7 @@ const buttonY = computed(() => props.box.y + 620)
       :y="slotY + SLOT_H - 8"
       class="io"
       :class="{ active: !element.on }"
+      v-bind="print?.io(!element.on)"
       text-anchor="middle"
       pointer-events="none"
       >O</text
@@ -77,6 +98,7 @@ const buttonY = computed(() => props.box.y + 620)
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .slot {
   fill: var(--schematic-part);
   stroke: var(--schematic-part-edge);

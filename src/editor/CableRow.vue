@@ -12,6 +12,9 @@ import {
   type FittedText,
 } from '@/domain/cableBoxContent'
 import { CABLE_ICON, GREEN_YELLOW_OVERLAY, WIRE_COLOUR_HEX, type CableBox } from '@/domain/geometry'
+import { usePrint } from './printStyles'
+
+const print = usePrint()
 
 const props = defineProps<{
   /** `body`: boxes and labels (above the wires); `contacts`: wire points (above the wires). */
@@ -76,6 +79,7 @@ function iconTransform(c: CableBoxContent): string {
       :height="box.h"
       rx="12"
       class="cable-box"
+      v-bind="print?.cableBox(box.kind)"
       :class="{
         [box.kind]: true,
         selected: selectedId === box.id,
@@ -93,6 +97,7 @@ function iconTransform(c: CableBoxContent): string {
       :d="iconPath(box)"
       :transform="iconTransform(content)"
       class="cable-icon"
+      v-bind="print?.cableIcon(box.kind)"
       :class="box.kind"
       pointer-events="none"
       data-testid="cable-icon"
@@ -105,6 +110,7 @@ function iconTransform(c: CableBoxContent): string {
       :transform="rotation(content, content.caption)"
       :font-size="fittedCaption.size"
       class="cable-label"
+      v-bind="print?.cableText"
       text-anchor="middle"
       pointer-events="none"
     >
@@ -117,6 +123,7 @@ function iconTransform(c: CableBoxContent): string {
       :transform="rotation(content, content.label)"
       :font-size="fittedLabel.size"
       class="user-label"
+      v-bind="print?.cableText"
       text-anchor="middle"
       pointer-events="none"
       data-testid="cable-mark"
@@ -129,14 +136,22 @@ function iconTransform(c: CableBoxContent): string {
         :cy="wire.pt.y"
         :r="CABLE_DOT_R - CABLE_DOT_STROKE / 2"
         :fill="WIRE_COLOUR_HEX[wire.colour]"
-        :style="{
-          stroke:
-            wire.colour === 'green-yellow' ? GREEN_YELLOW_OVERLAY.stroke : 'var(--schematic-sheet)',
-        }"
+        :style="
+          print
+            ? undefined
+            : {
+                stroke:
+                  wire.colour === 'green-yellow'
+                    ? GREEN_YELLOW_OVERLAY.stroke
+                    : 'var(--schematic-sheet)',
+              }
+        "
+        v-bind="print?.cableDotRing(wire.colour === 'green-yellow')"
         :stroke-width="CABLE_DOT_STROKE"
         pointer-events="none"
       />
       <circle
+        v-if="!print"
         :cx="wire.pt.x"
         :cy="wire.pt.y"
         :r="CABLE_HIT_R"
@@ -151,6 +166,7 @@ function iconTransform(c: CableBoxContent): string {
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .cable-box {
   stroke-width: 6;
   cursor: pointer;

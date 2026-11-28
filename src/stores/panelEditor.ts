@@ -114,6 +114,8 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
   const content = shallowRef<PanelContent | null>(null)
   const savedContent = shallowRef<PanelContent | null>(null)
   const baseVersion = ref(0)
+  /** The layout version stored on the server (the open content is already converted to the current one). */
+  const savedLayoutVersion = ref(0)
   const deletedAt = ref<string | null>(null)
   const backendShortCircuits = shallowRef<ShortCircuit[] | null>(null)
   const undoStack = shallowRef<HistoryEntry[]>([])
@@ -128,7 +130,12 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
   let generation = 0
 
   const readOnly = computed(() => deletedAt.value !== null)
-  const dirty = computed(() => content.value !== savedContent.value)
+  // A stored v1 panel is dirty against the server even when no wire changed: saving persists v2.
+  const dirty = computed(
+    () =>
+      content.value !== savedContent.value ||
+      (content.value !== null && savedLayoutVersion.value === 1 && !readOnly.value),
+  )
   const canUndo = computed(() => !readOnly.value && undoStack.value.length > 0)
   const canRedo = computed(() => !readOnly.value && redoStack.value.length > 0)
   const conflict = computed(() => saveError.value?.kind === 'conflict')
@@ -159,6 +166,12 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
       : localShortCircuits.value,
   )
   const shortCircuitWires = computed(() => shortCircuitWireIds(shortCircuits.value))
+  /** The short circuits of the saved version: the server's answer, else the local check of the saved content. */
+  const savedShortCircuits = computed(
+    () =>
+      backendShortCircuits.value ??
+      (savedContent.value ? checkShortCircuits(savedContent.value) : []),
+  )
 
   const violationItems = computed(() => {
     const keys = new Set<string>()
@@ -185,6 +198,7 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
     content.value = null
     savedContent.value = null
     baseVersion.value = 0
+    savedLayoutVersion.value = 0
     deletedAt.value = null
     backendShortCircuits.value = null
     undoStack.value = []
@@ -199,14 +213,16 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
   function adopt(panel: Panel) {
     panelId.value = panel.id
     name.value = panel.name
-    // A v1 panel is redrawn for the current layout on every load (not an undo step). It is dirty
-    // against the server state only when a wire changed, and never in the trash (display only).
+    // A v1 panel is redrawn for the current layout on every load (not an undo step). It stays dirty
+    // against the server while the stored layout version is 1 (`savedLayoutVersion`), never in the
+    // trash (display only); the re-routed-wires notice appears only when a wire changed.
     const converted = convertLayout(panel.content)
     const changed = converted.rerouted > 0 && panel.deletedAt === null
     content.value = converted.content
     savedContent.value = changed ? panel.content : converted.content
     convertedWires.value = changed ? converted.rerouted : 0
     baseVersion.value = panel.version
+    savedLayoutVersion.value = panel.content.layoutVersion
     deletedAt.value = panel.deletedAt
     backendShortCircuits.value = panel.shortCircuits
     undoStack.value = []
@@ -346,6 +362,7 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
       const panel = await panelsApi.saveContent(id, baseVersion.value, snapshot)
       if (mine !== generation) return 'stale'
       baseVersion.value = panel.version
+      savedLayoutVersion.value = snapshot.layoutVersion
       savedContent.value = snapshot
       convertedWires.value = 0
       backendShortCircuits.value = panel.shortCircuits
@@ -365,6 +382,11 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
     } finally {
       if (mine === generation) saving.value = false
     }
+  }
+
+  /** A conflict reported by another call (PDF export: the saved version is stale): the usual conflict flow. */
+  function markConflict(currentVersion: number | null) {
+    saveError.value = { kind: 'conflict', currentVersion }
   }
 
   /** E11: after a rename the new version is adopted only when it directly follows the base version. */
@@ -391,6 +413,7 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
     content,
     savedContent,
     baseVersion,
+    savedLayoutVersion,
     deletedAt,
     selection,
     loading,
@@ -410,6 +433,7 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
     localShortCircuits,
     shortCircuits,
     shortCircuitWires,
+    savedShortCircuits,
     violationItems,
     invalidBusbars,
     generalViolations,
@@ -421,6 +445,7 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
     select,
     save,
     noteRenamed,
+    markConflict,
     clear,
   }
 })

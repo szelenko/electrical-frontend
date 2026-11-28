@@ -313,6 +313,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/panels/{id}/pdf': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Exports the saved panel (active or trashed) as a PDF: page 1 the schematic, then the table. Nothing is stored.
+     * @description Only the saved panel can be exported: `version` must equal the stored version (409) and the panel must use layout version 2 (422 `pdf.layout_outdated`). The panel name, the date and the short-circuit count in the footer come from the server. `svg` is sanitized (422 `pdf.svg_invalid`, `pdf.svg_too_large`). Limits: body 6 MiB (413), svg 5 MiB, table 50 sections / 2000 rows / 10 cells per row / 500 characters per cell / 200000 in total, `timeZone` an IANA zone. 10 exports per minute and one at a time per user (429 with `Retry-After`). A renderer failure is 502 `pdf_render_failed` (`code`: `pdf.render_failed`).
+     */
+    post: operations['api_panels_idpdf_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/panels/{id}/permanent': {
     parameters: {
       query?: never
@@ -748,6 +768,27 @@ export interface components {
      *     (which return PanelListItem) and the deletes. All operations are owner-scoped: a foreign panel
      *     is 404. JSON-LD is the default format so that collections carry `totalItems`.
      */
+    'Panel.ExportPdfInput': {
+      /** @description must equal the stored version of the panel, else 409 */
+      version: number
+      /** @enum {string} */
+      paper: 'A4' | 'A3'
+      /** @enum {string} */
+      orientation: 'portrait' | 'landscape'
+      /**
+       * @description IANA zone the export date is shown in
+       * @example Europe/Kyiv
+       */
+      timeZone: string
+      /** @description the schematic drawn by the editor in print mode, at most 5 MiB; sanitized by the backend */
+      svg: string
+      table: components['schemas']['PdfTable']
+    }
+    /**
+     * @description A panel with its whole content tree; the response of every panel operation except the lists
+     *     (which return PanelListItem) and the deletes. All operations are owner-scoped: a foreign panel
+     *     is 404. JSON-LD is the default format so that collections carry `totalItems`.
+     */
     'Panel.PanelListItem': {
       id: string
       name: string
@@ -866,6 +907,16 @@ export interface components {
       bottomTerminalRow: components['schemas']['TerminalBlockDto_noid'][]
       rails: components['schemas']['RailDto_noid'][]
       wires: components['schemas']['WireDto_noid'][]
+    }
+    PdfTable: {
+      title: string
+      /** @description at most 50 */
+      sections: components['schemas']['PdfTableSection'][]
+    }
+    PdfTableSection: {
+      heading: string
+      /** @description at most 2000 rows in the whole table, 10 cells per row, 500 characters per cell */
+      rows: string[][]
     }
     PoleDto: {
       transit: boolean
@@ -2049,6 +2100,115 @@ export interface operations {
         }
         content: {
           'application/problem+json': components['schemas']['ViolationProblem']
+        }
+      }
+    }
+  }
+  api_panels_idpdf_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Panel identifier */
+        id: string
+      }
+      cookie?: never
+    }
+    /** @description The new Panel resource */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Panel.ExportPdfInput']
+        'application/ld+json': components['schemas']['Panel.ExportPdfInput']
+      }
+    }
+    responses: {
+      /** @description The PDF; `Content-Disposition: attachment` with the panel name as the file name. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/pdf': string
+        }
+      }
+      /** @description Invalid input */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description Missing, expired or invalid token. */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Request origin or account not allowed. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The panel does not exist or belongs to someone else. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `panel_version_conflict`: `version` is not the stored version; `currentVersion` is returned. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `payload_too_large`: the request body is larger than 6 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation failed. */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ViolationProblem']
+        }
+      }
+      /** @description `rate_limited`: too many exports or one already running; see `Retry-After`. */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `pdf_render_failed` (`code`: `pdf.render_failed`): the PDF renderer failed; no details. */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': {
+            /** @example pdf_render_failed */
+            type: string
+            title: string
+            /** @example 502 */
+            status: number
+            detail: string
+            /** @example pdf.render_failed */
+            code: string
+          }
         }
       }
     }

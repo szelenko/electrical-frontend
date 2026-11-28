@@ -26,14 +26,20 @@ export function configureApi(value: AuthHooks): void {
 export interface ApiResponse<T> {
   status: number
   data: T
+  /** Only for `responseType: 'blob'` (the file name travels in `Content-Disposition`). */
+  headers?: Headers
 }
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
+  /** An already serialised JSON body (sent as is; takes the place of `body`). */
+  rawBody?: string
   contentType?: string
   /** Value of the `Accept` header; defaults to `application/json`. */
   accept?: string
+  /** `blob`: a successful body is returned as a `Blob` (file download); errors are still problems. */
+  responseType?: 'json' | 'blob'
 }
 
 export function isAuthPath(path: string): boolean {
@@ -43,13 +49,14 @@ export function isAuthPath(path: string): boolean {
 async function send<T>(path: string, options: RequestOptions): Promise<ApiResponse<T>> {
   const auth = isAuthPath(path)
   const headers: Record<string, string> = { Accept: options.accept ?? 'application/json' }
-  if (options.body !== undefined)
+  if (options.body !== undefined || options.rawBody !== undefined)
     headers['Content-Type'] = options.contentType ?? 'application/json'
   const token = hooks.getToken()
   if (!auth && token !== null) headers.Authorization = `Bearer ${token}`
 
   const init: RequestInit = { method: options.method ?? 'GET', headers }
-  if (options.body !== undefined) init.body = JSON.stringify(options.body)
+  if (options.rawBody !== undefined) init.body = options.rawBody
+  else if (options.body !== undefined) init.body = JSON.stringify(options.body)
   if (CREDENTIAL_PATHS.includes(path)) init.credentials = 'include'
 
   let response: Response
@@ -59,6 +66,13 @@ async function send<T>(path: string, options: RequestOptions): Promise<ApiRespon
     throw networkError()
   }
 
+  if (response.ok && options.responseType === 'blob') {
+    return {
+      status: response.status,
+      data: (await response.blob()) as T,
+      headers: response.headers,
+    }
+  }
   const text = await response.text()
   let data: unknown
   if (text !== '') {

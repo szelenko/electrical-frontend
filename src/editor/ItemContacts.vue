@@ -12,6 +12,9 @@ import type { PanelElement, TerminalBlock } from '@/domain/panelContent'
 import { t } from '@/i18n'
 import ToggleZone from './shapes/ToggleZone.vue'
 import { toggleZone } from './shapes/toggleZones'
+import { usePrint } from './printStyles'
+
+const print = usePrint()
 
 /**
  * Contact dots and their hit areas of one element, ATS or terminal block. Drawn in a layer above the
@@ -108,7 +111,7 @@ const spots = computed<Spot[]>(() => {
 <template>
   <g>
     <ToggleZone
-      v-if="zone && element"
+      v-if="zone && element && !print"
       :id="element.id"
       :x="zone.x"
       :y="zone.y"
@@ -118,8 +121,16 @@ const spots = computed<Spot[]>(() => {
       :read-only="readOnly ?? false"
     />
     <template v-for="spot in spots" :key="spot.key">
-      <circle :cx="spot.x" :cy="spot.y" r="18" class="terminal" pointer-events="none" />
       <circle
+        :cx="spot.x"
+        :cy="spot.y"
+        r="18"
+        class="terminal"
+        v-bind="print?.terminal"
+        pointer-events="none"
+      />
+      <circle
+        v-if="!print"
         :cx="spot.x"
         :cy="spot.y"
         :r="spot.r"
@@ -135,6 +146,7 @@ const spots = computed<Spot[]>(() => {
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .terminal {
   fill: var(--schematic-sheet);
   stroke: var(--schematic-frame);

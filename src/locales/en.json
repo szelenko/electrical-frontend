@@ -376,6 +376,26 @@
       "resetRoute": "Re-route",
       "changeRailSpacing": "Change rail spacing",
       "changeRailWidth": "Change rail width"
+    },
+    "export": {
+      "button": "Export PDF",
+      "title": "Export to PDF",
+      "tableTruncated": "… the table was shortened: it is too large to export.",
+      "paper": "Paper",
+      "orientation": "Orientation",
+      "portrait": "Portrait",
+      "landscape": "Landscape",
+      "scale": "Drawing scale on {paper}: ≈ {ratio}",
+      "suggestA3": "A3 is selected: on A4 the drawing would print smaller than 1:4.",
+      "unsaved": "There are unsaved changes. The PDF contains only the saved version of the panel.",
+      "outdated": "The saved panel uses the old layout. Save it to be able to export.",
+      "outdatedReadOnly": "This trashed panel is stored with the old layout. Restore and save it to be able to export.",
+      "saveAndExport": "Save and export",
+      "exportSaved": "Export the saved version",
+      "export": "Export",
+      "working": "Generating the PDF…",
+      "done": "PDF “{name}” downloaded.",
+      "saveFailed": "Saving failed, the export was cancelled."
     }
   },
   "props": {
@@ -666,6 +686,11 @@
       "cable_wire_unknown": "Refers to a cable wire that is not part of this panel.",
       "contact_side_row": "Must be “top” or “bottom” for a terminal-row block.",
       "contact_side_rail": "Must be “left” or “right” for a terminal block on a rail."
+    },
+    "pdf": {
+      "layout_outdated": "The panel uses the old layout; open and save it in the editor before exporting.",
+      "svg_too_large": "The schematic is too large (at most {max} bytes).",
+      "svg_invalid": "The schematic is not a valid SVG drawing."
     }
   },
   "errors": {
@@ -693,6 +718,12 @@
       "auth": "The session has ended. Sign in again — your changes stay in the editor and can be saved after signing in.",
       "network": "No connection to the server. Try saving again.",
       "unknown": "Could not save: {message}"
+    },
+    "pdf": {
+      "tooLarge": "The panel is too large to export to PDF.",
+      "rateLimited": "Too many exports, or an export is already running. Try again shortly.",
+      "rateLimitedAfter": "Too many exports, or an export is already running. Try again in {seconds} s.",
+      "renderFailed": "The server could not generate the PDF. Try again later."
     }
   }
 }

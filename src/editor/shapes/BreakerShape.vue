@@ -3,6 +3,9 @@ import { computed } from 'vue'
 import type { ElementBox } from '@/domain/geometry'
 import type { DeviceElement } from '@/domain/panelContent'
 import DeviceFrame from './DeviceFrame.vue'
+import { usePrint } from '../printStyles'
+
+const print = usePrint()
 
 /** Circuit breaker: a lever (up = on, down = off) marked I / O. */
 const props = defineProps<{
@@ -29,6 +32,7 @@ const leverY = computed(() => (props.element.on ? slotY.value : slotY.value + SL
       :height="SLOT_H"
       rx="8"
       class="slot"
+      v-bind="print?.slot"
       pointer-events="none"
     />
     <rect
@@ -39,12 +43,14 @@ const leverY = computed(() => (props.element.on ? slotY.value : slotY.value + SL
       rx="8"
       class="lever"
       :class="{ on: element.on }"
+      v-bind="print?.lever(element.on)"
       pointer-events="none"
     />
     <text
       :x="cx"
       :y="leverY + LEVER_H / 2 + 14"
       class="glyph"
+      v-bind="print?.glyph(40)"
       text-anchor="middle"
       pointer-events="none"
     >
@@ -55,6 +61,7 @@ const leverY = computed(() => (props.element.on ? slotY.value : slotY.value + SL
       :y="slotY + 34"
       class="io"
       :class="{ active: element.on }"
+      v-bind="print?.io(element.on)"
       text-anchor="middle"
       pointer-events="none"
       >I</text
@@ -64,6 +71,7 @@ const leverY = computed(() => (props.element.on ? slotY.value : slotY.value + SL
       :y="slotY + SLOT_H - 8"
       class="io"
       :class="{ active: !element.on }"
+      v-bind="print?.io(!element.on)"
       text-anchor="middle"
       pointer-events="none"
       >O</text
@@ -72,6 +80,7 @@ const leverY = computed(() => (props.element.on ? slotY.value : slotY.value + SL
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .slot {
   fill: var(--schematic-part);
   stroke: var(--schematic-part-edge);

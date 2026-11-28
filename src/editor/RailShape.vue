@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { RailBox } from '@/domain/geometry'
 import { t } from '@/i18n'
+import { usePrint } from './printStyles'
+
+const print = usePrint()
 
 defineProps<{ rail: RailBox; selected: boolean; violation: boolean }>()
 </script>
@@ -13,6 +16,7 @@ defineProps<{ rail: RailBox; selected: boolean; violation: boolean }>()
       :width="rail.w"
       :height="rail.h"
       class="rail"
+      v-bind="print?.rail"
       :class="{ selected, violation }"
       data-kind="rail"
       data-testid="rail"
@@ -26,6 +30,7 @@ defineProps<{ rail: RailBox; selected: boolean; violation: boolean }>()
       :y1="rail.cy - 60"
       :y2="rail.cy - 60"
       class="groove"
+      v-bind="print?.groove"
       pointer-events="none"
     />
     <line
@@ -34,12 +39,14 @@ defineProps<{ rail: RailBox; selected: boolean; violation: boolean }>()
       :y1="rail.cy + 60"
       :y2="rail.cy + 60"
       class="groove"
+      v-bind="print?.groove"
       pointer-events="none"
     />
     <text
       :x="rail.x - 20"
       :y="rail.cy + 14"
       class="rail-label"
+      v-bind="print?.railLabel"
       text-anchor="end"
       pointer-events="none"
     >
@@ -49,6 +56,7 @@ defineProps<{ rail: RailBox; selected: boolean; violation: boolean }>()
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .rail {
   fill: var(--schematic-rail);
   stroke: var(--schematic-rail-edge);

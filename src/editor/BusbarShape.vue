@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 import { BLOCK_GREY_HEX, WIRE_COLOUR_HEX, type BusbarBox } from '@/domain/geometry'
 import { t } from '@/i18n'
+import { usePrint } from './printStyles'
+
+const print = usePrint()
 
 /**
  * A busbar: a thin bar lying against the input edge of the covered devices. `body` is drawn with the
@@ -38,7 +41,8 @@ const handleY = computed(() => props.box.y + props.box.h / 2)
       rx="10"
       class="bar"
       :class="{ selected, violation }"
-      :style="{ fill }"
+      :style="print ? undefined : { fill }"
+      v-bind="print?.busbar(fill)"
       data-kind="busbar"
       data-testid="busbar"
       :data-id="box.id"
@@ -53,6 +57,7 @@ const handleY = computed(() => props.box.y + props.box.h / 2)
       :height="box.h"
       rx="10"
       class="stripes"
+      v-bind="print?.stripes"
       pointer-events="none"
     />
   </g>
@@ -63,11 +68,13 @@ const handleY = computed(() => props.box.y + props.box.h / 2)
         :cy="pt.y"
         r="18"
         :fill="WIRE_COLOUR_HEX[i === 0 ? 'brown' : 'blue']"
-        style="stroke: var(--schematic-sheet)"
+        :style="print ? undefined : 'stroke: var(--schematic-sheet)'"
+        v-bind="print?.busbarFeed"
         stroke-width="6"
         pointer-events="none"
       />
       <circle
+        v-if="!print"
         :cx="pt.x"
         :cy="pt.y"
         r="26"
@@ -99,6 +106,7 @@ const handleY = computed(() => props.box.y + props.box.h / 2)
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .bar {
   fill: var(--schematic-part);
   stroke: #5c4306;

@@ -10,6 +10,7 @@ import { panelsApi } from '@/api/panels'
 import { describeShortCircuit } from '@/domain/panelContent'
 import { violationText } from '@/domain/violation'
 import EditorToolbar from '@/editor/EditorToolbar.vue'
+import ExportPdfDialog from '@/editor/ExportPdfDialog.vue'
 import PanelCanvas from '@/editor/PanelCanvas.vue'
 import PropertiesPanel from '@/editor/PropertiesPanel.vue'
 import { t } from '@/i18n'
@@ -33,6 +34,7 @@ const loading = ref(true)
 const notFound = ref(false)
 const loadFailed = ref(false)
 const showTable = ref(false)
+const exporting = ref(false)
 const conflictAcknowledged = ref(false)
 const reloading = ref(false)
 const reloadFailed = ref(false)
@@ -121,6 +123,12 @@ async function save() {
       n > 0 ? 'error' : 'info',
     )
   }
+}
+
+/** The PDF export found the saved version stale: the usual conflict flow. */
+function onExportConflict(currentVersion: number | null) {
+  editor.markConflict(currentVersion)
+  conflictAcknowledged.value = false
 }
 
 async function reloadDiscard() {
@@ -215,6 +223,9 @@ const errorText = computed(() => {
             @click="save"
           >
             {{ editor.saving ? t('panels.view.saving') : t('common.save') }}
+          </v-btn>
+          <v-btn type="button" class="export-pdf" @click="exporting = true">
+            {{ t('editor.export.button') }}
           </v-btn>
           <span
             v-if="!editor.deletedAt"
@@ -326,6 +337,8 @@ const errorText = computed(() => {
     <v-alert v-else-if="loadFailed" type="error" variant="tonal" density="compact">
       {{ t('panels.view.loadFailed') }}
     </v-alert>
+
+    <ExportPdfDialog v-if="hasPanel" v-model="exporting" @conflict="onExportConflict" />
 
     <v-dialog
       :model-value="!!showConflictDialog"

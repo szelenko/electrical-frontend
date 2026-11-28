@@ -100,12 +100,22 @@ test('opening a v1 panel shows the layout notice and the dirty state; saving sen
   expect(s.puts[0]?.content.layoutVersion).toBe(2)
 })
 
-test('a v1 panel with no wire to change opens clean, without a notice', async ({ page }) => {
+test('a v1 panel with no wire to change opens dirty without a notice; saving persists layoutVersion 2', async ({
+  page,
+}) => {
   const s = server(panelContent({ layoutVersion: 1 }))
   await open(page, s)
-  await expect(page.getByText(saved)).toBeVisible()
+  const save = page.getByRole('button', { name: 'Зберегти', exact: true })
+  await expect(page.getByText(unsaved)).toBeVisible()
+  await expect(save).toBeEnabled()
   await expect(page.getByText(/оновлено під новий макет/)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Зберегти', exact: true })).toBeDisabled()
+  expect(s.puts).toHaveLength(0)
+
+  await save.click()
+  await expect(page.getByText(saved)).toBeVisible()
+  expect(s.puts).toHaveLength(1)
+  expect(s.puts[0]?.content.layoutVersion).toBe(2)
+  await expect(save).toBeDisabled()
 })
 
 test('a v2 panel opens without a notice', async ({ page }) => {

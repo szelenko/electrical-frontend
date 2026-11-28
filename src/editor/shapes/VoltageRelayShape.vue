@@ -3,6 +3,9 @@ import { computed } from 'vue'
 import type { ElementBox } from '@/domain/geometry'
 import type { DeviceElement } from '@/domain/panelContent'
 import DeviceFrame from './DeviceFrame.vue'
+import { usePrint } from '../printStyles'
+
+const print = usePrint()
 
 /** Voltage relay: a display ("220" on, "---" off), an indicator and four small buttons. */
 const props = defineProps<{
@@ -38,6 +41,7 @@ const btns = computed(() =>
       :height="DISP_H"
       rx="8"
       class="display"
+      v-bind="print?.display"
       pointer-events="none"
     />
     <text
@@ -46,7 +50,8 @@ const btns = computed(() =>
       text-anchor="middle"
       class="digits"
       :class="{ on: element.on }"
-      :style="{ fontSize: `${size}px` }"
+      :style="print ? undefined : { fontSize: `${size}px` }"
+      v-bind="print ? { ...print.digits(element.on), 'font-size': size } : undefined"
       pointer-events="none"
     >
       {{ element.on ? '220' : '---' }}
@@ -57,6 +62,7 @@ const btns = computed(() =>
       r="14"
       class="led"
       :class="{ on: element.on }"
+      v-bind="print?.led(element.on)"
       pointer-events="none"
     />
     <rect
@@ -68,12 +74,14 @@ const btns = computed(() =>
       :height="46"
       rx="23"
       class="button"
+      v-bind="print?.button"
       pointer-events="none"
     />
   </DeviceFrame>
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .display {
   fill: #1c1f24;
 }

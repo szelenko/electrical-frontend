@@ -126,15 +126,16 @@ describe('a v1 panel with a re-routed wire', () => {
 })
 
 describe('a v1 panel where nothing changes', () => {
-  it('is not dirty; the loaded baseline already carries layoutVersion 2', async () => {
+  it('is dirty while the stored layoutVersion is 1; the loaded baseline already carries 2', async () => {
     get.mockResolvedValue(panelOf(v1Panel(false)))
     await store.load('p1')
     expect(store.content?.layoutVersion).toBe(2)
     expect(store.savedContent).toBe(store.content)
     expect(store.savedContent?.layoutVersion).toBe(2)
-    expect(store.dirty).toBe(false)
+    expect(store.savedLayoutVersion).toBe(1)
+    expect(store.dirty).toBe(true)
     expect(store.convertedWires).toBe(0)
-    expect(store.canSave).toBe(false)
+    expect(store.canSave).toBe(true)
   })
 
   it('the next save persists layoutVersion 2', async () => {

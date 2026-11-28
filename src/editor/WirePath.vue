@@ -9,6 +9,9 @@ import {
 } from '@/domain/geometry'
 import { isDarkTheme } from '@/appTheme'
 import type { PanelWire } from '@/domain/panelContent'
+import { usePrint } from './printStyles'
+
+const print = usePrint()
 
 /** One wire; `wire` is a frozen snapshot, `d` the polyline path in tenths of a millimetre. */
 const props = withDefaults(
@@ -46,7 +49,7 @@ const halo = computed(
       pointer-events="none"
     />
     <path
-      v-if="selected || violation"
+      v-if="!print && (selected || violation)"
       :d="d"
       fill="none"
       :style="{ stroke: violation ? 'var(--schematic-error)' : 'var(--schematic-selection)' }"
@@ -56,7 +59,7 @@ const halo = computed(
       pointer-events="none"
     />
     <path
-      v-if="isDarkTheme"
+      v-if="isDarkTheme && !print"
       :d="d"
       fill="none"
       :style="{ stroke: 'var(--schematic-casing)' }"
@@ -90,7 +93,7 @@ const halo = computed(
       pointer-events="none"
     />
     <path
-      v-if="hit"
+      v-if="hit && !print"
       :d="d"
       fill="none"
       stroke="transparent"
@@ -105,6 +108,7 @@ const halo = computed(
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .hit {
   cursor: pointer;
   pointer-events: stroke;

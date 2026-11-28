@@ -6,6 +6,9 @@ import { describeElement, type AtsElement } from '@/domain/panelContent'
 import { t } from '@/i18n'
 import { fitText } from './fitText'
 import ScrewHead from './ScrewHead.vue'
+import { usePrint } from '../printStyles'
+
+const print = usePrint()
 
 /**
  * Automatic transfer switch: two terminal groups (source A and B), a red rotary handle pointing to
@@ -60,6 +63,7 @@ const atsName = computed(() =>
       rx="10"
       class="body"
       :class="{ selected, violation }"
+      v-bind="print?.atsBody"
       data-kind="element"
       data-testid="element"
       data-element-kind="ats"
@@ -73,6 +77,7 @@ const atsName = computed(() =>
       :width="box.w - 12"
       :height="110"
       class="strip"
+      v-bind="print?.strip"
       pointer-events="none"
     />
     <rect
@@ -81,6 +86,7 @@ const atsName = computed(() =>
       :width="box.w - 12"
       :height="110"
       class="strip"
+      v-bind="print?.strip"
       pointer-events="none"
     />
     <ScrewHead v-for="x in inXs" :key="`i${x}`" :x="x" :y="inY" :r="screwR" />
@@ -92,6 +98,7 @@ const atsName = computed(() =>
       :height="box.h - 300"
       rx="8"
       class="front"
+      v-bind="print?.front"
       pointer-events="none"
     />
     <rect
@@ -100,6 +107,7 @@ const atsName = computed(() =>
       :width="panelW"
       :height="2 * r + 175"
       class="cover"
+      v-bind="print?.atsCover"
       pointer-events="none"
     />
     <text
@@ -109,6 +117,7 @@ const atsName = computed(() =>
       :y="groupLabelY"
       text-anchor="middle"
       class="group"
+      v-bind="print?.atsGroup"
       pointer-events="none"
     >
       {{ g.text }}
@@ -119,26 +128,41 @@ const atsName = computed(() =>
       :y="box.y + 205"
       text-anchor="middle"
       class="marking"
-      v-bind="fitText(element.marking, 36, panelW - 8)"
+      v-bind="{ ...print?.marking, ...fitText(element.marking, 36, panelW - 8) }"
       pointer-events="none"
     >
       {{ element.marking }}
     </text>
     <g pointer-events="none" data-testid="ats-state" :data-state="element.state">
-      <text :x="cx - r - 40" :y="handleY + 12" text-anchor="middle" class="pos">
+      <text
+        :x="cx - r - 40"
+        :y="handleY + 12"
+        text-anchor="middle"
+        class="pos"
+        v-bind="print?.atsPos"
+      >
         {{ t('domain.ats.sourceA') }}
       </text>
-      <text :x="cx" :y="handleY - r - 18" text-anchor="middle" class="pos">0</text>
-      <text :x="cx + r + 40" :y="handleY + 12" text-anchor="middle" class="pos">
+      <text :x="cx" :y="handleY - r - 18" text-anchor="middle" class="pos" v-bind="print?.atsPos"
+        >0</text
+      >
+      <text
+        :x="cx + r + 40"
+        :y="handleY + 12"
+        text-anchor="middle"
+        class="pos"
+        v-bind="print?.atsPos"
+      >
         {{ t('domain.ats.sourceB') }}
       </text>
-      <circle :cx="cx" :cy="handleY" :r="r" class="handle" />
+      <circle :cx="cx" :cy="handleY" :r="r" class="handle" v-bind="print?.atsHandle" />
       <line
         :x1="cx"
         :y1="handleY"
         :x2="cx"
         :y2="handleY - r * 0.85"
         class="pointer"
+        v-bind="print?.atsPointer"
         :transform="`rotate(${angle} ${cx} ${handleY})`"
       />
       <circle
@@ -147,6 +171,7 @@ const atsName = computed(() =>
         r="14"
         class="led"
         :class="{ a: element.state === 'A' }"
+        v-bind="print?.atsLed(element.state === 'A')"
       />
       <circle
         :cx="cx + 60"
@@ -154,6 +179,7 @@ const atsName = computed(() =>
         r="14"
         class="led"
         :class="{ b: element.state === 'B' }"
+        v-bind="print?.atsLed(element.state === 'B')"
       />
     </g>
     <text
@@ -161,7 +187,7 @@ const atsName = computed(() =>
       :y="box.y + box.h - 190"
       text-anchor="middle"
       class="label"
-      v-bind="fitText(atsName, 28, panelW - 8)"
+      v-bind="{ ...print?.label, ...fitText(atsName, 28, panelW - 8) }"
       pointer-events="none"
     >
       {{ atsName }}
@@ -170,6 +196,7 @@ const atsName = computed(() =>
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .body {
   fill: var(--schematic-device);
   stroke: var(--schematic-frame);

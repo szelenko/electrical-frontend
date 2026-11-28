@@ -10,6 +10,9 @@ import {
 } from '@/domain/geometry'
 import { colourName, type TerminalBlock } from '@/domain/panelContent'
 import { t } from '@/i18n'
+import { usePrint } from './printStyles'
+
+const print = usePrint()
 
 /** A rail terminal block: one module wide, contacts in a column, wired from the left or the right. */
 const props = defineProps<{
@@ -49,7 +52,8 @@ const title = computed(() => {
       rx="8"
       class="body"
       :class="{ selected, violation }"
-      :style="{ fill }"
+      :style="print ? undefined : { fill }"
+      v-bind="print?.blockBody(fill)"
       data-kind="block"
       data-testid="block"
       data-block-zone="rail"
@@ -65,9 +69,18 @@ const title = computed(() => {
       :height="box.h"
       rx="8"
       class="stripes"
+      v-bind="print?.stripes"
       pointer-events="none"
     />
-    <line :x1="cx" :x2="cx" :y1="first" :y2="last" class="bar" pointer-events="none" />
+    <line
+      :x1="cx"
+      :x2="cx"
+      :y1="first"
+      :y2="last"
+      class="bar"
+      v-bind="print?.blockBar"
+      pointer-events="none"
+    />
     <g v-for="(y, i) in ys" :key="i" pointer-events="none">
       <line
         :x1="box.x + VBLOCK_INSET"
@@ -75,13 +88,24 @@ const title = computed(() => {
         :y1="y"
         :y2="y"
         class="bar"
+        v-bind="print?.blockBar"
       />
     </g>
+    <text
+      v-if="block.label && print"
+      :x="cx + 22"
+      :y="box.y + box.h - 40"
+      :transform="`rotate(-90 ${cx + 22} ${box.y + box.h - 40})`"
+      v-bind="print.blockLabelHalo(36)"
+    >
+      {{ block.label }}
+    </text>
     <text
       v-if="block.label"
       :x="cx + 22"
       :y="box.y + box.h - 40"
       class="label"
+      v-bind="print?.blockLabel(36)"
       :transform="`rotate(-90 ${cx + 22} ${box.y + box.h - 40})`"
       pointer-events="none"
     >
@@ -91,6 +115,7 @@ const title = computed(() => {
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .body {
   stroke: var(--schematic-frame);
   stroke-width: 6;

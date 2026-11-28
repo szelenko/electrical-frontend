@@ -3,6 +3,9 @@ import { computed } from 'vue'
 import { BLOCK_GREY_HEX, terminalX, WIRE_COLOUR_HEX, type BlockBox } from '@/domain/geometry'
 import { colourName, type TerminalBlock } from '@/domain/panelContent'
 import { t } from '@/i18n'
+import { usePrint } from './printStyles'
+
+const print = usePrint()
 
 /** A terminal-row block: horizontal bar, contacts wired from the top or the bottom. */
 const props = defineProps<{
@@ -42,7 +45,8 @@ const title = computed(() => {
       rx="8"
       class="body"
       :class="{ selected, violation }"
-      :style="{ fill }"
+      :style="print ? undefined : { fill }"
+      v-bind="print?.blockBody(fill)"
       data-kind="block"
       data-testid="block"
       data-block-zone="row"
@@ -58,6 +62,7 @@ const title = computed(() => {
       :height="box.h"
       rx="8"
       class="stripes"
+      v-bind="print?.stripes"
       pointer-events="none"
     />
     <line
@@ -66,17 +71,28 @@ const title = computed(() => {
       :y1="midY"
       :y2="midY"
       class="bar"
+      v-bind="print?.blockBar"
       pointer-events="none"
     />
     <g v-for="(x, i) in xs" :key="i" pointer-events="none">
-      <line :x1="x" :x2="x" :y1="box.y" :y2="box.y + box.h" class="bar" />
+      <line :x1="x" :x2="x" :y1="box.y" :y2="box.y + box.h" class="bar" v-bind="print?.blockBar" />
     </g>
+    <text
+      v-if="block.label && print"
+      :x="box.x + box.w / 2"
+      :y="midY + 14"
+      text-anchor="middle"
+      v-bind="print.blockLabelHalo(40)"
+    >
+      {{ block.label }}
+    </text>
     <text
       v-if="block.label"
       :x="box.x + box.w / 2"
       :y="midY + 14"
       text-anchor="middle"
       class="label"
+      v-bind="print?.blockLabel(40)"
       pointer-events="none"
     >
       {{ block.label }}
@@ -85,6 +101,7 @@ const title = computed(() => {
 </template>
 
 <style scoped>
+/* Print copy: keep in sync with the literal attributes in editor/printStyles.ts (PDF export, PrintSchematic.vue). */
 .body {
   stroke: var(--schematic-frame);
   stroke-width: 6;

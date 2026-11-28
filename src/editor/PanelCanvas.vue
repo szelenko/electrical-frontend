@@ -995,6 +995,7 @@ const dragHint = computed(() => {
 </template>
 
 <style scoped>
+/* The PDF schematic (PrintSchematic.vue, printStyles.ts) repeats the drawing styles as literal attributes: keep it in sync. */
 .canvas-wrap {
   position: relative;
   height: 100%;
