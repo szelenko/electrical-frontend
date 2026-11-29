@@ -212,7 +212,7 @@ const errorText = computed(() => {
       />
       <template v-else>
         <h1>{{ name }}</h1>
-        <div class="d-flex flex-wrap ga-3 align-center">
+        <div class="d-flex flex-wrap ga-3 align-center mb-3">
           <v-btn type="button" @click="renaming = true">
             {{ t('common.rename') }}
           </v-btn>
