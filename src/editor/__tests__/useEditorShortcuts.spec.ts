@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { removeElement, updateInputCable } from '@/domain/commands'
 import { content, element, id, inputCable, rail } from '@/domain/__tests__/helpers'
-import { mountEditor, stubLayout } from './harness'
+import { flushPromises } from '@vue/test-utils'
+import { addCard, mountEditor, openAddDialog, stubLayout } from './harness'
 import { t } from '@/i18n'
 
 const base = content({
@@ -189,5 +190,76 @@ describe('editor keyboard shortcuts', () => {
     await nextTick()
     key({ key: 'z', ctrlKey: true })
     expect(store.dirty).toBe(true)
+  })
+})
+
+describe('shortcuts while an overlay is open', () => {
+  const fakeOverlay = (classes: string) => {
+    const el = document.createElement('div')
+    el.className = classes
+    document.body.append(el)
+    return el
+  }
+
+  it('Delete and Ctrl+Z are ignored while the add-element dialog is open, and work once it is closed', async () => {
+    const { store } = await mountEditor(base, { header: true })
+    store.select({ kind: 'element', id: id(20) })
+    await openAddDialog()
+    key({ key: 'Delete' })
+    key({ key: 'Backspace' })
+    expect(store.content?.rails[0]?.elements).toHaveLength(1)
+    key({ key: 'Delete' }, addCard('breaker')!)
+    expect(store.content?.rails[0]?.elements).toHaveLength(1)
+    document.body.querySelector<HTMLElement>('[aria-label="Закрити"]')!.click()
+    await flushPromises()
+    key({ key: 'Delete' })
+    expect(store.content?.rails[0]?.elements).toHaveLength(0)
+    key({ key: 'z', ctrlKey: true })
+    expect(store.content?.rails[0]?.elements).toHaveLength(1)
+  })
+
+  it('undo is ignored while a menu or dialog overlay is active', async () => {
+    const { store } = await mountEditor(base)
+    store.apply(updateInputCable(id(1), { voltage: 400 }), 'editor.history.changeVoltage')
+    const overlay = fakeOverlay('v-overlay v-overlay--active')
+    key({ key: 'z', ctrlKey: true })
+    expect(store.canUndo).toBe(true)
+    overlay.remove()
+    key({ key: 'z', ctrlKey: true })
+    expect(store.canUndo).toBe(false)
+  })
+
+  it('Escape does not cancel a wire drawing while an overlay is open', async () => {
+    const { ctx } = await mountEditor(base)
+    ctx.drawing.value = {
+      start: { kind: 'cableWire', cableWireId: id(2) },
+      bends: [],
+      colour: 'brown',
+    }
+    const overlay = fakeOverlay('v-overlay v-overlay--active')
+    key({ key: 'Escape' })
+    expect(ctx.drawing.value).not.toBeNull()
+    overlay.remove()
+    key({ key: 'Escape' })
+    expect(ctx.drawing.value).toBeNull()
+  })
+
+  it.each(['v-overlay v-overlay--active v-tooltip', 'v-overlay v-overlay--active v-snackbar'])(
+    'a tooltip or snackbar (%s) does not block the shortcuts',
+    async (classes) => {
+      const { store } = await mountEditor(base)
+      store.select({ kind: 'element', id: id(20) })
+      fakeOverlay(classes)
+      key({ key: 'Delete' })
+      expect(store.content?.rails[0]?.elements).toHaveLength(0)
+    },
+  )
+
+  it('a closed overlay (no active class) does not block the shortcuts', async () => {
+    const { store } = await mountEditor(base)
+    store.select({ kind: 'element', id: id(20) })
+    fakeOverlay('v-overlay')
+    key({ key: 'Delete' })
+    expect(store.content?.rails[0]?.elements).toHaveLength(0)
   })
 })

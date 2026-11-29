@@ -15,7 +15,7 @@ import {
   rowBlock,
   term,
 } from '@/domain/__tests__/helpers'
-import { mountEditor, stubLayout } from './harness'
+import { addCard, addDialog, addElement, mountEditor, openAddDialog, stubLayout } from './harness'
 import { t } from '@/i18n'
 import { choose, selectDisabled, selectIn, selectValue } from '@/test/vuetifySelect'
 
@@ -180,7 +180,15 @@ describe('terminal block properties', () => {
       title: string
     }[]
     const options = items.map((i) => i.title)
-    expect(options).toEqual(['сірий', 'чорний', 'коричневий', 'червоний', 'синій', 'жовто-зелений'])
+    expect(options).toEqual([
+      'сірий (типовий)',
+      'чорний',
+      'коричневий',
+      'червоний',
+      'синій',
+      'сірий',
+      'жовто-зелений',
+    ])
   })
 
   it('choosing a colour and going back to grey', async () => {
@@ -274,16 +282,12 @@ describe('terminal block properties', () => {
   })
 })
 
-describe('toolbar: ATS and terminal-row blocks', () => {
-  const click = (w: Wrapper, name: string) =>
-    w
-      .findAll('button')
-      .find((b) => b.text() === name)!
-      .trigger('click')
+describe('add-element dialog: ATS and terminal blocks', () => {
+  const isDisabled = (kind: string) => addCard(kind)!.getAttribute('aria-disabled') === 'true'
 
-  it('"Додати АВР" adds a 2-module ATS in state A on the first free place and selects it', async () => {
-    const { wrapper, store } = await mountEditor(base, { toolbar: true })
-    await click(wrapper, 'Додати АВР')
+  it('the ATS card adds a 2-module ATS in state A on the first free place and selects it', async () => {
+    const { store } = await mountEditor(base, { header: true })
+    await addElement('ats')
     const added = store.content!.rails[0]!.elements.find(
       (e) => e.kind === 'ats' && e.id !== id(21),
     )!
@@ -293,22 +297,26 @@ describe('toolbar: ATS and terminal-row blocks', () => {
     expect(store.undoLabel && t(store.undoLabel)).toBe('Додати АВР')
   })
 
-  it('"Додати АВР" is disabled without a rail', async () => {
-    const { wrapper } = await mountEditor(content(), { toolbar: true })
-    const b = wrapper.findAll('button').find((x) => x.text() === 'Додати АВР')!
-    expect(b.attributes('disabled')).toBeDefined()
+  it('the ATS card is disabled without a rail', async () => {
+    const { store } = await mountEditor(content(), { header: true })
+    await openAddDialog()
+    expect(isDisabled('ats')).toBe(true)
+    expect(addCard('ats')!.getAttribute('title')).toBe(t('editor.reason.addRailFirst'))
+    addCard('ats')!.click()
+    await nextTick()
+    expect(store.content!.rails).toHaveLength(0)
   })
 
   it.each([
     ['top', 'terminalRow', 'верхній', 2],
     ['bottom', 'bottomTerminalRow', 'нижній', 0],
   ] as const)(
-    'the %s row button adds a 1-module, 2-contact grey block at the first free offset of that row',
+    'the %s row card adds a 1-module, 2-contact grey block at the first free offset of that row',
     async (row, key, word, offset) => {
-      const { wrapper, store } = await mountEditor(base, { toolbar: true })
+      const { store } = await mountEditor(base, { header: true })
       const other = row === 'top' ? 'bottomTerminalRow' : 'terminalRow'
       const otherBefore = store.content![other]
-      await wrapper.get(`[data-testid=add-row-block-${row}]`).trigger('click')
+      await addElement(`row-block-${row}`)
       expect(store.content![key]).toHaveLength(row === 'top' ? 3 : 1)
       expect(store.content![other]).toBe(otherBefore)
       const added = store.content![key].find((b) => b.id !== id(50) && b.id !== id(51))!
@@ -325,38 +333,40 @@ describe('toolbar: ATS and terminal-row blocks', () => {
   )
 
   it.each(['top', 'bottom'] as const)(
-    'the %s row button works without any rail (both rows are always there)',
+    'the %s row card works without any rail (both rows are always there)',
     async (row) => {
-      const { wrapper, store } = await mountEditor(content(), { toolbar: true })
-      await wrapper.get(`[data-testid=add-row-block-${row}]`).trigger('click')
+      const { store } = await mountEditor(content(), { header: true })
+      await addElement(`row-block-${row}`)
       expect(store.content?.[row === 'top' ? 'terminalRow' : 'bottomTerminalRow']).toHaveLength(1)
     },
   )
 
   it('shows exactly two row buttons, one per row', async () => {
-    const { wrapper } = await mountEditor(base, { toolbar: true })
-    expect(wrapper.get('[data-testid=add-row-block-top]').text()).toBe('Клемник у верхній ряд')
-    expect(wrapper.get('[data-testid=add-row-block-bottom]').text()).toBe('Клемник у нижній ряд')
-    expect(wrapper.findAll('[data-testid^=add-row-block-]')).toHaveLength(2)
+    await mountEditor(base, { header: true })
+    await openAddDialog()
+    expect(addCard('row-block-top')!.textContent).toContain('Клемник у верхньому ряді')
+    expect(addCard('row-block-bottom')!.textContent).toContain('Клемник у нижньому ряді')
+    expect(addDialog()!.querySelectorAll('[data-testid^=add-element-row-block-]')).toHaveLength(2)
   })
 
   it.each([
     ['top', 'terminalRow', 'верхньому'],
     ['bottom', 'bottomTerminalRow', 'нижньому'],
   ] as const)(
-    'a full %s row disables only its own button with the reason and adds nothing',
+    'a full %s row disables only its own card with the reason and adds nothing',
     async (row, key, word) => {
       const full = content({ [key]: [rowBlock(50, 0, 48)] }) // 24 modules = the default rail width
-      const { wrapper, store } = await mountEditor(full, { toolbar: true })
-      const b = wrapper.get(`[data-testid=add-row-block-${row}]`)
-      expect(b.attributes('disabled')).toBeDefined()
-      expect(b.attributes('title')).toBe(`У ${word} ряду немає вільного місця`)
+      const { store } = await mountEditor(full, { header: true })
+      await openAddDialog()
+      const b = addCard(`row-block-${row}`)!
+      expect(isDisabled(`row-block-${row}`)).toBe(true)
+      expect(b.getAttribute('title')).toBe(`У ${word} ряду немає вільного місця`)
       const otherRow = row === 'top' ? 'bottom' : 'top'
-      expect(
-        wrapper.get(`[data-testid=add-row-block-${otherRow}]`).attributes('disabled'),
-      ).toBeUndefined()
-      await b.trigger('click')
+      expect(isDisabled(`row-block-${otherRow}`)).toBe(false)
+      b.click()
+      await nextTick()
       expect(store.content?.[key]).toHaveLength(1)
+      expect(addDialog()).not.toBeNull() // a refused card keeps the dialog open
     },
   )
 
@@ -364,31 +374,34 @@ describe('toolbar: ATS and terminal-row blocks', () => {
     ['top', 'terminalRow', 'верхньому'],
     ['bottom', 'bottomTerminalRow', 'нижньому'],
   ] as const)(
-    '60 blocks in the %s row disable its button with the limit text',
+    '60 blocks in the %s row disable its card with the limit text',
     async (row, key, word) => {
       const sixty = content({
         railWidthModules: 60,
         [key]: Array.from({ length: 60 }, (_, i) => rowBlock(100 + i, i, 1)),
       })
-      const { wrapper } = await mountEditor(sixty, { toolbar: true })
-      const b = wrapper.get(`[data-testid=add-row-block-${row}]`)
-      expect(b.attributes('title')).toBe(`Досягнуто ліміт: 60 клемників у ${word} ряду`)
+      await mountEditor(sixty, { header: true })
+      await openAddDialog()
+      expect(isDisabled(`row-block-${row}`)).toBe(true)
+      expect(addCard(`row-block-${row}`)!.getAttribute('title')).toBe(
+        `Досягнуто ліміт: 60 клемників у ${word} ряду`,
+      )
     },
   )
 
-  it('both row buttons are disabled on a read-only panel', async () => {
-    const { wrapper } = await mountEditor(base, {
-      toolbar: true,
+  it('the add-element button is disabled on a read-only panel, so no row card can be reached', async () => {
+    await mountEditor(base, {
+      header: true,
       panel: { deletedAt: '2026-02-01T00:00:00+00:00' },
     })
-    for (const row of ['top', 'bottom']) {
-      expect(wrapper.get(`[data-testid=add-row-block-${row}]`).attributes('disabled')).toBeDefined()
-    }
+    expect(
+      document.body.querySelector('[data-testid="add-element-button"]')!.hasAttribute('disabled'),
+    ).toBe(true)
   })
 
-  it('"Додати клемний блок" adds a 1-module rail block with 2 contacts, undo removes it', async () => {
-    const { wrapper, store } = await mountEditor(base, { toolbar: true })
-    await click(wrapper, 'Додати клемний блок')
+  it('the terminal-block card adds a 1-module rail block with 2 contacts, undo removes it', async () => {
+    const { store } = await mountEditor(base, { header: true })
+    await addElement('block')
     const blocks = store.content!.rails[0]!.terminalBlocks
     expect(blocks).toHaveLength(2)
     expect(blocks.find((b) => b.id !== id(40))).toMatchObject({ widthModules: 1, terminalCount: 2 })

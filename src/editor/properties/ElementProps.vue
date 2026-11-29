@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { setPoleTransit, updateElement } from '@/domain/commands'
 import { DEVICE_STYLE_DEFAULTS } from '@/domain/deviceStyles'
 import { DEVICE_STYLES, MAX_LABEL_LENGTH, MAX_MARKING_LENGTH } from '@/domain/limits'
+import { styleChangeProblem } from '@/domain/placement'
 import { t } from '@/i18n'
 import CommitField from './CommitField.vue'
 import SelectField from './SelectField.vue'
@@ -10,15 +11,31 @@ import { useCommit } from './useCommit'
 
 const props = defineProps<{ id: string }>()
 const { ctx, store, num, commit } = useCommit()
-const styleItems = computed(() =>
-  DEVICE_STYLES.map((s) => ({
-    title: t(DEVICE_STYLE_DEFAULTS[s].titleKey),
-    value: s,
-  })),
-)
 const found = computed(() => {
   const f = store.index?.elements.get(props.id)
   return f && f.element.kind === 'device' ? { ...f, element: f.element } : undefined
+})
+
+/** Every style; one the device cannot change to (coil density, busbar) is disabled with the reason. */
+const styleItems = computed(() => {
+  const f = found.value
+  return DEVICE_STYLES.map((style) => {
+    const problem = f ? styleChangeProblem(f.rail, f.element, style) : null
+    return {
+      title: t(DEVICE_STYLE_DEFAULTS[style].titleKey),
+      value: style,
+      props: problem
+        ? {
+            disabled: true,
+            subtitle: t(
+              problem === 'tooNarrowForCoil'
+                ? 'editor.reason.styleNarrow'
+                : 'editor.reason.styleUnderBusbar',
+            ),
+          }
+        : {},
+    }
+  })
 })
 </script>
 

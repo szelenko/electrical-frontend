@@ -16,6 +16,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePanelEditorStore } from '@/stores/panelEditor'
 import { ldList, ME, routeFetch } from '@/test/http'
 import { mountView } from '@/test/mountView'
+import { resetViewport, setViewport } from '@/test/viewport'
 import { useAsyncForm } from '@/composables/useAsyncForm'
 import HomeView from '../HomeView.vue'
 import PanelView from '../PanelView.vue'
@@ -53,15 +54,31 @@ describe('HomeView', () => {
 })
 
 describe('editor in English', () => {
-  beforeEach(() => stubLayout())
+  beforeEach(async () => {
+    stubLayout()
+    await setViewport(1400) // Vuetify sees xs in jsdom otherwise, which moves the buttons into a menu
+  })
+  afterEach(() => resetViewport())
 
   it('shows the toolbar in English after the switch', async () => {
-    const { wrapper } = await mountEditor(buildWorld(), { toolbar: true })
-    expect(wrapper.text()).toContain('Додати рейку')
+    const { wrapper } = await mountEditor(buildWorld(), { header: true })
+    const rail = () => wrapper.get('[data-testid=add-rail]')
+    const ukLabel = rail().attributes('aria-label')
+    expect(ukLabel).toMatch(/рейк/i)
+    expect(wrapper.get('[data-testid=add-element-button]').attributes('aria-label')).toBe(
+      'Додати елемент',
+    )
     applyLocale('en')
     await nextTick()
-    expect(wrapper.text()).toContain('Add rail')
-    expect(wrapper.text()).not.toContain('Додати рейку')
+    expect(rail().attributes('aria-label')).toMatch(/rail/i)
+    expect(rail().attributes('aria-label')).not.toBe(ukLabel)
+    expect(wrapper.get('[data-testid=add-element-button]').attributes('aria-label')).toBe(
+      'Add element',
+    )
+    expect(wrapper.get('[data-testid=translucent-toggle]').attributes('aria-label')).toBe(
+      'Translucent mode',
+    )
+    expect(rail().attributes('title')).not.toMatch(/рейк/i)
     wrapper.unmount()
   })
 

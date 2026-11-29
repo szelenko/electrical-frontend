@@ -186,7 +186,10 @@ describe('busbars: rules with the backend paths and messages', () => {
       rails: [rail(10, 24, 150, [ats(20, 0, 2), dev(21, 2)], [], [busbar(60, 'L', id(20), 2)])],
     })
     expect(pairs(c)).toEqual([
-      ['content.rails[0].busbars[0].firstElementId', 'Must refer to a device, not an ATS.'],
+      [
+        'content.rails[0].busbars[0].firstElementId',
+        'Must refer to a device, not an ATS or an accessory.',
+      ],
     ])
   })
 
@@ -342,7 +345,10 @@ describe('busbar wire endpoints', () => {
 describe('busbar tolerance of the client-only type check', () => {
   it('reports an unknown type on the type path', () => {
     const c = base([{ ...busbar(60, 'L', id(20), 2), type: 'N' as never }])
-    expect(pairs(c)).toContainEqual(['content.rails[0].busbars[0].type', 'Must be one of L, LN.'])
+    expect(pairs(c)).toContainEqual([
+      'content.rails[0].busbars[0].type',
+      'Must be one of L, LN, L3, L3N.',
+    ])
   })
 })
 

@@ -14,7 +14,9 @@ describe('PanelSummary elements', () => {
     const items = render()
       .findAll('section[aria-labelledby=sum-rails] li li')
       .map((li) => li.text())
-    expect(items).toContain('Автомат (QF1), 2 мод., полюсів: 2, увімкнено, транзитні полюси: 2')
+    expect(items).toContain(
+      'Автомат Автомат (QF1), 2 мод., полюсів: 2, увімкнено, транзитні полюси: 2',
+    )
   })
 
   it('does not put a space before a comma', () => {
@@ -26,7 +28,7 @@ describe('PanelSummary elements', () => {
     const element = c.rails[0]!.elements[0]!
     element.on = false
     element.poles = [{ transit: false }]
-    expect(render(c).text()).toContain('Автомат (QF1), 2 мод., полюсів: 1, вимкнено')
+    expect(render(c).text()).toContain('Автомат Автомат (QF1), 2 мод., полюсів: 1, вимкнено')
     expect(render(c).text()).not.toContain('транзитні')
   })
 

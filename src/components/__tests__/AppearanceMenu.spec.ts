@@ -161,22 +161,26 @@ describe('AppearanceMenu', () => {
     expect(q('theme-not-saved')).toBeNull()
   })
 
-  it('a failed save shows a notice; the theme stays changed; the dismiss button hides it', async () => {
+  it('a failed save raises the not-saved flag (App shows the notice) and the theme stays changed', async () => {
     routeFetch({ 'PUT /me/theme': () => jsonResponse(500, { type: 'unknown' }) })
     await open()
     useAuthStore().status = 'authenticated'
     q('mode-dark')!.click()
     await flushPromises()
-    const notice = q('theme-not-saved')
-    expect(notice).not.toBeNull()
-    expect(notice!.textContent).toContain('Не вдалося зберегти тему')
     expect(unref(vuetify.theme.name)).toBe('blueDark')
     expect(useAppTheme().notSaved.value).toBe(true)
-    const close = notice!.querySelector('button')!
-    expect(close.getAttribute('aria-label')).toBe('Закрити')
-    close.click()
+    // the menu itself renders no notice any more
+    expect(q('theme-not-saved')).toBeNull()
+  })
+
+  it('a successful save keeps the flag down', async () => {
+    routeFetch({
+      'PUT /me/theme': () => jsonResponse(200, { themeMode: 'dark', themePalette: 'blue' }),
+    })
+    await open()
+    useAuthStore().status = 'authenticated'
+    q('mode-dark')!.click()
     await flushPromises()
-    // the snackbar stays mounted while its fade-out transition is stubbed: the shared flag is the truth
     expect(useAppTheme().notSaved.value).toBe(false)
   })
 

@@ -79,7 +79,6 @@
       "saved": "Changes saved.",
       "enable": "Enable 2FA",
       "disable": "Disable 2FA",
-      "toPanels": "Back to my panels",
       "logout": "Sign out",
       "logoutConfirm": "The panel has unsaved changes that will be lost. Sign out?"
     }
@@ -138,7 +137,8 @@
       "continueEditing": "Continue editing (saving is disabled)",
       "leaveConfirm": "There are unsaved changes. Leave the page without saving?",
       "saved": "Saved.",
-      "savedWithShortCircuits": "Saved. Warning: short circuits found: {n}."
+      "savedWithShortCircuits": "Saved. Warning: short circuits found: {n}.",
+      "shortCircuitScope": "Only short circuits are checked."
     },
     "summary": {
       "placement": "Placement: {side}",
@@ -171,28 +171,16 @@
     "readOnly": "The panel is read-only",
     "toolbar": {
       "ariaLabel": "Editor tools",
-      "addRail": "Add rail",
       "addRailTitle": "Add a DIN rail",
-      "addBreaker": "Add breaker",
       "addBreakerTitle": "Add a breaker to the selected rail",
-      "addRcd": "Add RCD",
       "addRcdTitle": "Add an RCD to the selected rail",
-      "addVoltageRelay": "Add voltage relay",
       "addVoltageRelayTitle": "Add a voltage relay to the selected rail",
-      "addAts": "Add ATS",
       "addAtsTitle": "Add an ATS to the selected rail",
-      "addBlock": "Add terminal block",
       "addBlockTitle": "Add a terminal block to the selected rail",
-      "addBusbarL": "Add L busbar",
       "addBusbarLTitle": "Add an L busbar from the selected device",
-      "addBusbarLN": "Add L+N busbar",
       "addBusbarLNTitle": "Add an L+N busbar from the selected device",
-      "addRowBlockTop": "Terminal block to top row",
       "addRowBlockTopTitle": "Add a terminal block to the top terminal row",
-      "addRowBlockBottom": "Terminal block to bottom row",
       "addRowBlockBottomTitle": "Add a terminal block to the bottom terminal row",
-      "addInputCable": "Add input cable",
-      "addOutputCable": "Add output cable",
       "undo": "Undo",
       "undoWith": "Undo: {label}",
       "nothingToUndo": "Nothing to undo",
@@ -203,10 +191,18 @@
       "nothingToRedo": "Nothing to redo",
       "deleteSelected": "Delete selected",
       "deleteSelectedTitle": "Delete selected (Delete)",
-      "translucent": "Translucent mode",
       "translucentTitle": "Translucent mode: bodies are see-through, wires beneath them are reachable; moving is disabled",
       "wireColour": "Wire colour",
-      "wireCrossSection": "Wire cross-section, mm²"
+      "wireCrossSection": "Wire cross-section, mm²",
+      "addRcboTitle": "Add an RCBO to the selected rail",
+      "addSwitchTitle": "Add a switch-disconnector to the selected rail",
+      "addContactorTitle": "Add a contactor to the selected rail",
+      "addImpulseRelayTitle": "Add an impulse relay to the selected rail",
+      "addSpdTitle": "Add a surge protector to the selected rail",
+      "addSocketTitle": "Add a socket to the selected rail",
+      "addLampTitle": "Add an indicator lamp to the selected rail",
+      "addBusbarL3Title": "Add a 3P busbar from the selected device",
+      "addBusbarL3NTitle": "Add a 3P+N busbar from the selected device"
     },
     "reason": {
       "notLoaded": "The panel is not loaded",
@@ -219,7 +215,10 @@
       "rowNoRoom": "There is no free space in the {row} row",
       "busbarSelect": "Select the device the busbar starts at",
       "busbarLimit": "Limit reached: {max} busbars per rail",
-      "busbarNoNeighbour": "There is no free adjacent device to the right of the device"
+      "busbarNoNeighbour": "There is no free adjacent device to the right of the device",
+      "busbarCoil": "A device with a coil (contactor, impulse relay) cannot be covered by a busbar",
+      "styleNarrow": "A coil needs a free slot: widen the device or reduce the poles",
+      "styleUnderBusbar": "The device is covered by a busbar; a busbar does not cover devices with a coil"
     },
     "limit": {
       "default": "Limit reached",
@@ -253,31 +252,41 @@
       "invalid": "Invalid value",
       "lastInputCable": "The last input cable cannot be deleted",
       "lastCableWire": "The last cable wire cannot be deleted",
-      "sameTerminal": "Both ends of the wire are at the same point"
+      "sameTerminal": "Both ends of the wire are at the same point",
+      "tooNarrowForCoil": "A coil needs a free slot: poles + 1 at most 4 per module",
+      "coilUnderBusbar": "A device with a coil cannot be covered by a busbar"
     },
     "removedWires": "Removed {n} wire | Removed {n} wires",
     "busbarIssue": {
       "type": "Invalid busbar type",
       "anchorMissing": "The busbar is anchored to a device that is not on this rail",
-      "anchorAts": "A busbar cannot be anchored to an ATS",
+      "anchorAts": "A busbar cannot be anchored at an ATS or an accessory",
       "count": "A busbar must cover from 2 to 60 devices",
       "tooFew": "There are not as many devices to the right as the busbar covers",
-      "notDevice": "An ATS or a terminal block is in the busbar's way",
+      "notDevice": "An ATS, an accessory or a terminal block is in the busbar's way",
       "gap": "There are free modules between the busbar's devices",
       "mixedSwap": "The busbar's devices have different input/output positions",
-      "overlap": "The device is already covered by another busbar"
+      "overlap": "The device is already covered by another busbar",
+      "anchorCoil": "A busbar cannot be anchored at a device with a coil",
+      "coilDevice": "A device with a coil cannot be covered by a busbar"
     },
     "toggle": {
       "ats": "Toggle the ATS (state: {state})",
       "rcd": "Toggle the RCD (now: {state})",
       "voltageRelay": "Toggle the voltage relay (now: {state})",
-      "breaker": "Toggle the breaker (now: {state})"
+      "breaker": "Toggle the breaker (now: {state})",
+      "rcbo": "Switch the RCBO (now: {state})",
+      "switch": "Switch the switch-disconnector (now: {state})",
+      "contactor": "Switch the contactor (now: {state})",
+      "impulseRelay": "Switch the impulse relay (now: {state})"
     },
     "contact": {
       "atsInput": "Input {name}",
       "atsOutput": "Output {name}",
       "pole": "Pole {n} ({side})",
-      "terminal": "Terminal {n}"
+      "terminal": "Terminal {n}",
+      "coil": "Coil {name}",
+      "accessory": "Terminal {role} ({side})"
     },
     "shape": {
       "rail": "Rail {n}",
@@ -375,7 +384,21 @@
       "changeWireCrossSection": "Change wire cross-section",
       "resetRoute": "Re-route",
       "changeRailSpacing": "Change rail spacing",
-      "changeRailWidth": "Change rail width"
+      "changeRailWidth": "Change rail width",
+      "addRcbo": "Add RCBO",
+      "addSwitch": "Add switch-disconnector",
+      "addContactor": "Add contactor",
+      "addImpulseRelay": "Add impulse relay",
+      "addSpd": "Add surge protector",
+      "addSocket": "Add socket",
+      "addLamp": "Add indicator lamp",
+      "changeAccessoryLabel": "Change accessory name",
+      "changeAccessoryWidth": "Change accessory width",
+      "changeAccessoryPhases": "Change number of phases",
+      "swapAccessorySides": "Swap inputs and outputs",
+      "addBusbarL3": "Add 3P busbar",
+      "addBusbarL3N": "Add 3P+N busbar",
+      "changeAtsPhases": "Change ATS number of phases"
     },
     "export": {
       "button": "Export PDF",
@@ -396,7 +419,55 @@
       "working": "Generating the PDF…",
       "done": "PDF “{name}” downloaded.",
       "saveFailed": "Saving failed, the export was cancelled."
-    }
+    },
+    "header": {
+      "addRail": "Rail",
+      "addElement": "Add element",
+      "fullscreen": "Fullscreen mode",
+      "exitFullscreen": "Exit fullscreen mode",
+      "translucentShort": "Translucent mode",
+      "ariaLabel": "Editor actions",
+      "addInputCable": "Input cable",
+      "addOutputCable": "Output cable",
+      "more": "More actions"
+    },
+    "addDialog": {
+      "title": "Add element",
+      "close": "Close",
+      "width": "{n} mod.",
+      "names": {
+        "breaker": "Breaker",
+        "rcd": "RCD",
+        "voltageRelay": "Voltage relay",
+        "ats": "ATS",
+        "block": "Terminal block",
+        "busbarL": "Busbar L",
+        "busbarLN": "Busbar L+N",
+        "rowBlockTop": "Top-row terminals",
+        "rowBlockBottom": "Bottom-row terminals",
+        "rcbo": "RCBO",
+        "switch": "Switch-disconnector",
+        "contactor": "Contactor",
+        "impulseRelay": "Impulse relay",
+        "spd": "Surge protector",
+        "socket": "Socket",
+        "lamp": "Indicator lamp",
+        "busbarL3": "Busbar 3P",
+        "busbarL3N": "Busbar 3P+N"
+      },
+      "groups": {
+        "protection": "Protection",
+        "switching": "Switching",
+        "loads": "Loads",
+        "terminals": "Terminals and busbars"
+      },
+      "phaseMode": "Number of phases of new elements",
+      "phase1": "1 phase",
+      "phase3": "3 phases",
+      "widthPoles": "{poles}P, {n} mod.",
+      "widthThreePhase": "3 phases, {n} mod."
+    },
+    "busbarRephased": "The phases of the poles under the busbar may be re-assigned."
   },
   "props": {
     "ariaLabel": "Selection properties",
@@ -465,7 +536,8 @@
       "state": "State",
       "swapped": "Inputs at the bottom, outputs at the top",
       "hint": "Inputs: source A (L, N) and source B (L, N); outputs: L, N.",
-      "delete": "Delete ATS"
+      "delete": "Delete ATS",
+      "hint3": "Inputs: source A (L1, L2, L3, N) and source B (L1, L2, L3, N); outputs: L1, L2, L3, N. Switching to 1 phase deletes the wires on the L2 and L3 terminals."
     },
     "block": {
       "ariaLabelRow": "Row terminal block properties",
@@ -486,8 +558,10 @@
       "type": "Type",
       "count": "Number of devices",
       "hint": "The busbar covers the selected device and the adjacent devices to its right (up to {max}). Type L+N: feed N connects to the second pole. Drag the right edge to change the length.",
-      "hintLN": "Switching to L deletes the wires connected to feed N.",
-      "delete": "Delete busbar"
+      "hintLN": "Changing the type deletes the wires connected to feeds the new type does not have.",
+      "delete": "Delete busbar",
+      "hint3P": "Phases L1/L2/L3 and N are assigned per device by its pole count; changing the pole count, inserting or removing a device under the busbar re-phases the devices after it (wires are not touched).",
+      "neutralUnjoined": "A 3P busbar has no N feed: the N pole of the devices under it (count: {n}) stays unjoined. Choose 3P+N to join it."
     },
     "wire": {
       "ariaLabel": "Wire properties",
@@ -496,7 +570,19 @@
       "hint": "Bends: {count}. Drag the white markers; double-click the line to add a bend, a marker to delete it.",
       "reroute": "Re-route",
       "delete": "Delete wire"
-    }
+    },
+    "accessory": {
+      "ariaLabel": "Accessory properties",
+      "title": "Accessory",
+      "type": "Type",
+      "phases": "Phases",
+      "phaseOption": "{n}",
+      "swapped": "Inputs at the bottom, outputs at the top",
+      "hint": "Accessory terminals join nothing: they are a load or a protection.",
+      "delete": "Delete accessory"
+    },
+    "phases": "Number of phases",
+    "phaseOption": "{n}"
   },
   "domain": {
     "colour": {
@@ -505,7 +591,8 @@
       "red": "red",
       "blue": "blue",
       "green-yellow": "green-yellow",
-      "grey": "grey"
+      "grey": "grey",
+      "default": "default grey"
     },
     "load": {
       "socket": "Socket",
@@ -538,7 +625,11 @@
     "deviceStyle": {
       "breaker": "Breaker",
       "rcd": "RCD",
-      "voltageRelay": "Voltage relay"
+      "voltageRelay": "Voltage relay",
+      "rcbo": "RCBO",
+      "switch": "Switch-disconnector",
+      "contactor": "Contactor",
+      "impulseRelay": "Impulse relay"
     },
     "ats": {
       "name": "ATS",
@@ -555,13 +646,13 @@
     },
     "ordinal": "#{n}",
     "element": {
-      "noName": "Unnamed",
       "modules": "{n} mod.",
       "poles": "poles: {n}",
       "on": "on",
       "off": "off",
       "transit": "transit poles: {list}",
-      "atsSummary": "{title}, {width} mod., state: {state}"
+      "atsSummary": "{title}, {width} mod., state: {state}",
+      "phases": "phases: {n}"
     },
     "panelWire": {
       "short": "wire #{n}",
@@ -577,7 +668,16 @@
       "atsOutput": "ATS {name}, output {line}",
       "busbar": "busbar {type} #{n}, feed {feed}",
       "rowBlock": "terminal block {name} in the {row} row, terminal {terminal} ({side})",
-      "railBlock": "terminal block {name}, terminal {terminal} ({side})"
+      "railBlock": "terminal block {name}, terminal {terminal} ({side})",
+      "accessory": "{kind} {name}, terminal {role}",
+      "coil": "coil {name}, {terminal}"
+    },
+    "accessory": {
+      "type": {
+        "spd": "Surge protector",
+        "socket": "Socket",
+        "lamp": "Indicator lamp"
+      }
     }
   },
   "violations": {
@@ -647,26 +747,34 @@
       "state_forbidden": "Only an ATS has a state.",
       "on_required": "A device needs an on/off state.",
       "style_required": "A device needs a style.",
-      "poles_required": "A device needs poles."
+      "poles_required": "A device needs poles.",
+      "pole_count_coil": "A device with a coil has 1 to {max} poles.",
+      "accessory_type_forbidden": "An accessory type is not allowed for a device.",
+      "phases_forbidden": "Phases are not allowed for a device."
     },
     "ats": {
       "state_required": "An ATS needs a state.",
       "on_forbidden": "An ATS has no on/off state.",
       "poles_forbidden": "An ATS has no poles.",
       "style_forbidden": "An ATS has no style.",
-      "too_narrow": "An ATS is at least {min} modules wide."
+      "too_narrow": "An ATS is at least {min} modules wide.",
+      "accessory_type_forbidden": "An accessory type is not allowed for an ATS.",
+      "phases_forbidden": "Phases are not allowed for an ATS.",
+      "phases_invalid": "Number of phases must be 1 or 3."
     },
     "busbars": {
       "too_many": "At most {max} busbars per rail are allowed."
     },
     "busbar": {
       "anchor_missing": "The busbar is anchored to a device that is not on this rail.",
-      "anchor_not_device": "A busbar cannot be anchored to an ATS.",
+      "anchor_not_device": "A busbar cannot be anchored at an ATS or an accessory.",
       "too_few": "There are fewer than {count} consecutive devices from the anchor to the rail end.",
-      "foreign_item": "An ATS or a terminal block is in the busbar's way.",
+      "foreign_item": "An ATS, an accessory or a terminal block is in the busbar's way.",
       "gap": "There are free modules between the busbar's devices.",
       "mixed_sides": "The busbar's devices have different input/output positions.",
-      "already_covered": "The device is already covered by another busbar."
+      "already_covered": "The device is already covered by another busbar.",
+      "anchor_has_coil": "A busbar cannot be anchored at a device with a coil.",
+      "coil_device": "A device with a coil cannot be covered by a busbar."
     },
     "wires": {
       "too_many": "At most {max} wires are allowed."
@@ -685,12 +793,24 @@
       "busbar_unknown": "Refers to a busbar that is not part of this panel.",
       "cable_wire_unknown": "Refers to a cable wire that is not part of this panel.",
       "contact_side_row": "Must be “top” or “bottom” for a terminal-row block.",
-      "contact_side_rail": "Must be “left” or “right” for a terminal block on a rail."
+      "contact_side_rail": "Must be “left” or “right” for a terminal block on a rail.",
+      "terminal_unknown": "Refers to a terminal this element does not have.",
+      "feed_unknown": "Refers to a feed this busbar does not have."
     },
     "pdf": {
       "layout_outdated": "The panel uses the old layout; open and save it in the editor before exporting.",
       "svg_too_large": "The schematic is too large (at most {max} bytes).",
       "svg_invalid": "The schematic is not a valid SVG drawing."
+    },
+    "accessory": {
+      "type_required": "An accessory needs a type.",
+      "phases_required": "A surge protector or a lamp needs the number of phases.",
+      "phases_forbidden": "A socket has no phases setting.",
+      "phases_invalid": "Phases must be 1 or 3.",
+      "on_forbidden": "An accessory has no on/off state.",
+      "state_forbidden": "An accessory has no state.",
+      "style_forbidden": "An accessory has no style.",
+      "poles_forbidden": "An accessory has no poles."
     }
   },
   "errors": {

@@ -1,10 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  addCard,
+  addElement,
+  addRail,
   block,
   cableEnd,
   element,
   id,
   mockApi,
+  openAddDialog,
   panelContent,
   poleEnd,
   press,
@@ -44,9 +48,9 @@ test.describe('placing devices', () => {
       .getByTestId('rail')
       .first()
       .click({ position: { x: 20, y: 5 } })
-    await page.getByRole('button', { name: 'Додати автомат' }).click()
+    await addElement(page, 'breaker')
     await expect(page.getByTestId('element')).toHaveCount(1)
-    await page.getByRole('button', { name: 'Додати клемний блок' }).click()
+    await addElement(page, 'block')
     await expect(page.getByTestId('block')).toHaveCount(1)
     await expect(page.getByText(unsaved)).toBeVisible()
     // each action is its own undo step
@@ -57,8 +61,14 @@ test.describe('placing devices', () => {
 
   test('refuses to add a device when there is no rail', async ({ page }) => {
     await open(page, server(panelContent({ rails: [] })))
-    await expect(page.getByRole('button', { name: 'Додати автомат' })).toBeDisabled()
-    await expect(page.getByRole('button', { name: 'Додати клемний блок' })).toBeDisabled()
+    await openAddDialog(page)
+    for (const kind of ['breaker', 'rcd', 'voltage-relay', 'ats', 'block']) {
+      await expect(addCard(page, kind)).toHaveAttribute('aria-disabled', 'true')
+    }
+    await addCard(page, 'breaker').click({ force: true })
+    // a refused card keeps the dialog open and adds nothing
+    await expect(page.getByTestId('add-element-dialog')).toBeVisible()
+    await expect(page.getByTestId('element')).toHaveCount(0)
   })
 
   test('moves an element to another rail and undo puts it back', async ({ page }) => {
@@ -222,7 +232,7 @@ test.describe('saving', () => {
   test('saves the edited content with the base version and returns to clean', async ({ page }) => {
     const s = server(panelContent({ rails: [rail(10, [element(20, 2)])] }), { version: 4 })
     await open(page, s)
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     await expect(page.getByTestId('rail')).toHaveCount(2)
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
     await expect(page.getByText(saved)).toBeVisible()
@@ -246,7 +256,7 @@ test.describe('saving', () => {
       }),
     )
     await open(page, s)
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
     await expect(page.getByText(saved)).toBeVisible()
     const wires = s.puts[0]!.content.wires as { bends: { x: number; y: number }[] }[]
@@ -263,7 +273,7 @@ test.describe('saving', () => {
       body: { type: 'panel_version_conflict', title: 'c', detail: 'stale', currentVersion: 7 },
     })
     await open(page, s)
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toContainText('Щит змінено в іншому місці')
@@ -285,12 +295,12 @@ test.describe('saving', () => {
       body: { type: 'panel_version_conflict', title: 'c', detail: 'stale', currentVersion: 7 },
     })
     await open(page, s)
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
     await page.getByRole('button', { name: /^Продовжити редагування/ }).click()
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Зберегти', exact: true })).toBeDisabled()
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     await expect(page.getByTestId('rail')).toHaveCount(3)
     await expect(page.getByRole('button', { name: 'Зберегти', exact: true })).toBeDisabled()
     expect(s.puts).toHaveLength(1)
@@ -309,7 +319,7 @@ test.describe('saving', () => {
     const s = server(content)
     s.shortCircuits = [{ sources: [id(2), id(3)], wireIds: [id(30), id(31)], terminals: [] }]
     await open(page, s)
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
     await expect(page.getByText('Збережено. Увага: виявлено коротких замикань: 1.')).toBeVisible()
     await expect(page.getByText(saved)).toBeVisible()
@@ -335,7 +345,7 @@ test.describe('saving', () => {
       },
     })
     await open(page, s)
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
     await expect(page.getByText('Елементи з помилками підсвічено на схемі.')).toBeVisible()
     await expect(page.getByText('content.wires — At most 5000 wires are allowed.')).toBeVisible()
@@ -347,7 +357,7 @@ test.describe('saving', () => {
       panelContent({ rails: [rail(10, [element(20, 2, 2, 2, { label: 'x'.repeat(17) })])] }),
     )
     await open(page, s)
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
     await expect(page.getByText('Елементи з помилками підсвічено на схемі.')).toBeVisible()
     expect(s.puts).toHaveLength(0)
@@ -404,7 +414,7 @@ test.describe('unsaved changes guard', () => {
     page,
   }) => {
     await open(page, server(panelContent()))
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     const messages: string[] = []
     page.once('dialog', (d) => {
       messages.push(d.message())
@@ -432,7 +442,7 @@ test.describe('unsaved changes guard', () => {
 
   test('after saving the editor is clean and leaves without asking', async ({ page }) => {
     await open(page, server(panelContent()))
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
     await expect(page.getByText(saved)).toBeVisible()
     let asked = false
@@ -447,7 +457,7 @@ test.describe('unsaved changes guard', () => {
 
   test('unsaved work comes back when the user returns to the panel', async ({ page }) => {
     await open(page, server(panelContent()))
-    await page.getByRole('button', { name: 'Додати рейку', exact: true }).click()
+    await addRail(page)
     page.once('dialog', (d) => void d.accept())
     await page.getByRole('link', { name: 'Мої щити' }).click()
     await expect(page).toHaveURL(/\/$/)

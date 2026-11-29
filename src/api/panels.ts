@@ -3,6 +3,11 @@ import type { components } from './schema'
 import {
   CABLE_SIDES,
   OUTPUT_LOADS,
+  type AccessoryPhases,
+  type AccessoryType,
+  type BusbarType,
+  type Phases,
+  type DeviceStyle,
   type OutputLoad,
   type CableSide,
   type LayoutVersion,
@@ -18,6 +23,7 @@ import {
   type WireCrossSection,
 } from '@/domain/panelContent'
 import { mmToTenths, tenthsToMm } from '@/domain/geometry'
+import { ACCESSORY_TYPES, BUSBAR_TYPES, DEVICE_STYLES } from '@/domain/limits'
 
 type Schemas = components['schemas']
 
@@ -112,6 +118,45 @@ function outputLoad(value: unknown): OutputLoad {
   return load
 }
 
+/** A device style: one of the known values, anything else (a newer backend) is an invalid payload. */
+function deviceStyle(value: unknown): DeviceStyle {
+  const style = DEVICE_STYLES.find((s) => s === value)
+  if (!style) throw new InvalidPayloadError('element style')
+  return style
+}
+
+function busbarType(value: unknown): BusbarType {
+  const type = BUSBAR_TYPES.find((s) => s === value)
+  if (!type) throw new InvalidPayloadError('busbar type')
+  return type
+}
+
+/** Phases of an ATS: a missing or null value is 1 (old payloads); any other value is kept for `validateContent`. */
+function atsPhases(value: unknown): Phases {
+  if (value === undefined || value === null) return 1
+  return value as Phases // an unexpected number is reported by `validateContent`
+}
+
+function accessoryType(value: unknown): AccessoryType {
+  const type = ACCESSORY_TYPES.find((s) => s === value)
+  if (!type) throw new InvalidPayloadError('element accessoryType')
+  return type
+}
+
+/** Phases of an accessory: 1, 3 or null; kept as sent otherwise so that `validateContent` can report it. */
+function accessoryPhases(value: unknown): AccessoryPhases | null {
+  if (value === undefined || value === null) return null
+  return value as AccessoryPhases // an unexpected number is reported by `validateContent`
+}
+
+/** Fields only an accessory carries; kept on other kinds only when the payload sent them non-null. */
+function strayAccessoryFields(raw: PayloadElement) {
+  return {
+    ...(raw.accessoryType != null ? { accessoryType: raw.accessoryType } : {}),
+    ...(raw.phases != null ? { phases: raw.phases } : {}),
+  }
+}
+
 function normalizeCableWires(raw: Schemas['CableWireDto'][] | undefined): CableWire[] {
   return list(raw, 'cable wires').map((w) => ({
     id: req(w.id, 'cable wire id'),
@@ -176,13 +221,14 @@ function normalizeElement(raw: PayloadElement): PanelElement {
       return {
         ...base,
         kind: 'device',
-        style: req(raw.style, 'element style'),
+        style: deviceStyle(raw.style),
         on: req(raw.on, 'element on'),
         poles: list(raw.poles ?? undefined, 'element poles').map((p) => ({
           transit: req(p.transit, 'pole transit'),
         })),
         // kept as sent so that `validateContent` can report a device that carries a state
         state: (raw.state ?? null) as null,
+        ...strayAccessoryFields(raw),
       }
     case 'ats':
       return {
@@ -192,6 +238,20 @@ function normalizeElement(raw: PayloadElement): PanelElement {
         style: (raw.style ?? null) as null,
         state: req(raw.state, 'element state'),
         // kept as sent so that `validateContent` can report an ATS that carries poles or an on flag
+        on: (raw.on ?? null) as null,
+        poles: (raw.poles ?? null) as null,
+        phases: atsPhases(raw.phases),
+        ...(raw.accessoryType != null ? { accessoryType: raw.accessoryType } : {}),
+      }
+    case 'accessory':
+      return {
+        ...base,
+        kind: 'accessory',
+        accessoryType: accessoryType(raw.accessoryType),
+        phases: accessoryPhases(raw.phases),
+        // kept as sent so that `validateContent` can report an accessory that carries them
+        style: (raw.style ?? null) as null,
+        state: (raw.state ?? null) as null,
         on: (raw.on ?? null) as null,
         poles: (raw.poles ?? null) as null,
       }
@@ -219,7 +279,7 @@ function normalizeRail(raw: Schemas['RailDto']): Rail {
     terminalBlocks: list(raw.terminalBlocks, 'rail terminalBlocks').map(normalizeBlock),
     busbars: list(raw.busbars, 'rail busbars').map((b) => ({
       id: req(b.id, 'busbar id'),
-      type: req(b.type, 'busbar type'),
+      type: busbarType(b.type),
       colour: nullable(b.colour, 'busbar colour'),
       firstElementId: req(b.firstElementId, 'busbar firstElementId'),
       count: req(b.count, 'busbar count'),
@@ -312,15 +372,38 @@ function elementPayload(e: PanelElement): PayloadElement {
     marking: e.marking,
     sidesSwapped: e.sidesSwapped,
   }
-  return e.kind === 'device'
-    ? {
+  const none = { accessoryType: null, phases: null }
+  switch (e.kind) {
+    case 'device':
+      return {
         ...base,
+        ...none,
         style: e.style,
         on: e.on,
         poles: e.poles.map((p) => ({ transit: p.transit })),
         state: null,
       }
-    : { ...base, style: null, on: null, poles: null, state: e.state }
+    case 'ats':
+      return {
+        ...base,
+        accessoryType: null,
+        phases: e.phases,
+        style: null,
+        on: null,
+        poles: null,
+        state: e.state,
+      }
+    case 'accessory':
+      return {
+        ...base,
+        accessoryType: e.accessoryType,
+        phases: e.phases,
+        style: null,
+        on: null,
+        poles: null,
+        state: null,
+      }
+  }
 }
 
 /** Editor model to the PUT payload; bends are always sent (mm, one decimal). */

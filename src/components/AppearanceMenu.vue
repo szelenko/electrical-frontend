@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { mdiCheck, mdiClose, mdiPalette } from '@mdi/js'
+import { mdiCheck, mdiPalette } from '@mdi/js'
 import { useAppTheme } from '@/composables/useAppTheme'
 import { ACCENTS } from '@/plugins/vuetify'
 import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { THEME_MODES, THEME_PALETTES } from '@/theme'
 
-const { mode, palette, isDark, notSaved, setMode, setPalette } = useAppTheme()
+const { mode, palette, isDark, setMode, setPalette } = useAppTheme()
 const auth = useAuthStore()
 </script>
 
@@ -70,19 +70,6 @@ const auth = useAuthStore()
       </v-card-text>
     </v-card>
   </v-menu>
-  <!-- at the top, under the app bar: it never covers the canvas -->
-  <v-snackbar
-    v-model="notSaved"
-    :timeout="-1"
-    location="top"
-    color="error"
-    :content-props="{ 'data-testid': 'theme-not-saved' }"
-  >
-    {{ t('app.themeNotSaved') }}
-    <template #actions>
-      <v-btn :aria-label="t('common.close')" :icon="mdiClose" @click="notSaved = false" />
-    </template>
-  </v-snackbar>
 </template>
 
 <style scoped>

@@ -49,9 +49,8 @@ import {
 } from '@/domain/panelContent'
 import type { ItemRef } from '@/domain/validateContent'
 import BendHandles from './BendHandles.vue'
-import AtsShape from './shapes/AtsShape.vue'
 import CableRow from './CableRow.vue'
-import { shapeFor } from './shapes/registry'
+import { elementShape } from './shapes/registry'
 import ItemContacts from './ItemContacts.vue'
 import BusbarShape from './BusbarShape.vue'
 import RailShape from './RailShape.vue'
@@ -261,7 +260,7 @@ function endpointFrom(el: Element): Endpoint | null {
   if (!a) return null
   switch (ds.epKind) {
     case 'pole':
-      return ds.epSide === 'input' || ds.epSide === 'output'
+      return ds.epSide === 'input' || ds.epSide === 'output' || ds.epSide === 'coil'
         ? { kind: 'pole', elementId: a, poleIndex: Number(ds.epB), side: ds.epSide }
         : null
     case 'terminal': {
@@ -852,16 +851,8 @@ const dragHint = computed(() => {
               :violation="violationIds.has(block.id)"
             />
             <template v-for="element in rail.elements" :key="element.id">
-              <AtsShape
-                v-if="element.kind === 'ats'"
-                :element="element"
-                :box="layout.elements.get(element.id)!"
-                :selected="selectedId('element') === element.id"
-                :violation="violationIds.has(element.id)"
-              />
               <component
-                :is="shapeFor(element.style)"
-                v-else
+                :is="elementShape(element)"
                 :element="element"
                 :box="layout.elements.get(element.id)!"
                 :selected="selectedId('element') === element.id"

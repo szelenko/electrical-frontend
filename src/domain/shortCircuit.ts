@@ -1,5 +1,7 @@
 /** Short-circuit check: mirrors the backend ShortCircuitChecker (union-find over electrical nodes). */
-import { busbarCover, coveredDevices, railItems } from './busbars'
+import { busbarCover, busbarPhaseAssignment, coveredDevices, railItems } from './busbars'
+import { atsJoins } from './ats'
+import { isThreePhaseBusbar } from './limits'
 import {
   endpointKey,
   type Endpoint,
@@ -54,12 +56,13 @@ export function checkShortCircuits(content: PanelContent): ShortCircuit[] {
   content.bottomTerminalRow.forEach(bar)
   for (const rail of content.rails) {
     for (const element of rail.elements) {
+      // accessory and coil terminals are nodes without unions: only wires attached to them join anything
+      if (element.kind === 'accessory') continue
       if (element.kind === 'ats') {
-        // A: out1-in1, out2-in2; B: out1-in3, out2-in4; off joins nothing (A and B never join each other).
-        if (element.state === 'off') continue
-        const first = element.state === 'A' ? 0 : 2
-        union(`p:${element.id}:${first}:input`, `p:${element.id}:0:output`)
-        union(`p:${element.id}:${first + 1}:input`, `p:${element.id}:1:output`)
+        // output i joins input A[i] (state A) or B[i] (state B); off joins nothing (A and B never join each other).
+        for (const [input, output] of atsJoins(element.phases, element.state)) {
+          union(`p:${element.id}:${input}:input`, `p:${element.id}:${output}:output`)
+        }
         continue
       }
       element.poles.forEach((pole, i) => {
@@ -69,13 +72,22 @@ export function checkShortCircuits(content: PanelContent): ShortCircuit[] {
       })
     }
     rail.terminalBlocks.forEach(bar)
-    // Busbars join feed L to the first input and (LN) feed N to the second input of every covered
-    // device; tolerant of an invalid busbar: only the devices of its (clamped) covered set count.
+    // Busbars (L/LN) join feed L to the first input and (LN) feed N to the second input of every covered
+    // device (L3/L3N: per device phase assignment); tolerant of an invalid busbar: only the devices of its (clamped) covered set count.
     if (rail.busbars.length > 0) {
       const items = railItems(rail)
       for (const busbar of rail.busbars) {
         const cover = busbarCover(rail, busbar, items)
         if (!cover) continue
+        if (isThreePhaseBusbar(busbar.type)) {
+          // per device by pole count over the valid prefix; an unjoined N pole (L3) stays alone
+          for (const { device, feeds } of busbarPhaseAssignment(cover, busbar.type)) {
+            feeds.forEach((feed, pole) => {
+              if (feed !== null) union(`b:${busbar.id}:${feed}`, `p:${device.id}:${pole}:input`)
+            })
+          }
+          continue
+        }
         for (const device of coveredDevices(cover)) {
           union(`b:${busbar.id}:0`, `p:${device.id}:0:input`)
           if (busbar.type === 'LN' && device.poles.length >= 2) {

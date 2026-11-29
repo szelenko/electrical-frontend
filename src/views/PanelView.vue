@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onUnmounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, RouterLink, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import PanelNameForm from '@/components/PanelNameForm.vue'
 import StatusNote from '@/components/StatusNote.vue'
 import PanelSummary from '@/components/PanelSummary.vue'
+import { useFullscreen } from '@/composables/useFullscreen'
 import { useAsyncForm } from '@/composables/useAsyncForm'
 import { ApiError } from '@/api/problem'
 import { panelsApi } from '@/api/panels'
 import { describeShortCircuit } from '@/domain/panelContent'
 import { violationText } from '@/domain/violation'
 import EditorToolbar from '@/editor/EditorToolbar.vue'
+import HeaderActions from '@/editor/HeaderActions.vue'
 import ExportPdfDialog from '@/editor/ExportPdfDialog.vue'
 import PanelCanvas from '@/editor/PanelCanvas.vue'
 import PropertiesPanel from '@/editor/PropertiesPanel.vue'
@@ -28,6 +30,8 @@ const auth = useAuthStore()
 const router = useRouter()
 const ctx = provideEditorContext()
 useEditorShortcuts(ctx)
+// owned here: PanelView is reused across panel ids, so the fullscreen survives panel-to-panel moves
+const fullscreen = useFullscreen()
 const { pending, message, run } = useAsyncForm()
 const renaming = ref(false)
 const loading = ref(true)
@@ -181,9 +185,12 @@ const errorText = computed(() => {
 
 <template>
   <main class="wide editor-page">
-    <nav class="d-flex flex-wrap ga-3 align-center mb-2" :aria-label="t('common.navigation')">
-      <RouterLink :to="{ name: 'home' }">{{ t('panels.myPanels') }}</RouterLink>
-    </nav>
+    <HeaderActions
+      :ready="hasPanel"
+      :fullscreen-supported="fullscreen.isSupported"
+      :is-fullscreen="fullscreen.isFullscreen.value"
+      @toggle-fullscreen="fullscreen.toggle"
+    />
 
     <p v-if="loading">{{ t('common.loading') }}</p>
     <v-alert v-else-if="notFound" type="error" variant="tonal" density="compact">
@@ -245,13 +252,6 @@ const errorText = computed(() => {
         <StatusNote v-if="editor.convertedWires > 0" tone="info" class="layout-notice my-2">
           {{ t('panels.view.layoutConverted', { n: editor.convertedWires }) }}
         </StatusNote>
-        <StatusNote
-          v-if="ctx.notice.value"
-          :tone="ctx.notice.value.tone === 'error' ? 'error' : 'info'"
-          class="notice my-2"
-        >
-          {{ ctx.notice.value.text }}
-        </StatusNote>
 
         <v-alert
           v-if="editor.conflict && conflictAcknowledged"
@@ -295,7 +295,16 @@ const errorText = computed(() => {
         <EditorToolbar v-if="!editor.deletedAt" />
 
         <div class="editor-grid">
-          <PanelCanvas />
+          <div class="canvas-area">
+            <PanelCanvas />
+            <StatusNote
+              v-if="ctx.notice.value"
+              :tone="ctx.notice.value.tone === 'error' ? 'error' : 'info'"
+              class="notice"
+            >
+              {{ ctx.notice.value.text }}
+            </StatusNote>
+          </div>
           <PropertiesPanel />
         </div>
 
@@ -320,6 +329,9 @@ const errorText = computed(() => {
           <StatusNote v-else tone="success">
             {{ t('panels.view.noShortCircuits') }}
           </StatusNote>
+          <p class="hint text-caption text-medium-emphasis" data-testid="short-circuit-scope">
+            {{ t('panels.view.shortCircuitScope') }}
+          </p>
         </section>
 
         <section>
@@ -380,6 +392,21 @@ const errorText = computed(() => {
   display: flex;
   flex-direction: column;
   height: calc(100dvh - var(--v-layout-top, 0px));
+}
+.canvas-area {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.notice {
+  /* transient: floats over the canvas corner so it never changes the layout or the canvas size */
+  position: absolute;
+  z-index: 5;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  max-width: calc(100% - 1rem);
+  background: rgb(var(--v-theme-surface));
+  pointer-events: none;
 }
 .editor-page h1 {
   margin: 0.25rem 0;

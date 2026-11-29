@@ -251,7 +251,9 @@ test.describe('a failed profile save on a narrow screen (360 px)', () => {
     await expect(page.getByRole('textbox')).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
 
-    await page.getByRole('button', { name: 'Add rail' }).click()
+    // at 360 px the rail and cable buttons live in the overflow menu
+    await page.getByTestId('header-overflow-button').click()
+    await page.getByTestId('add-rail').click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect.poll(() => s.puts.length).toBe(1)
 

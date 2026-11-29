@@ -1133,7 +1133,7 @@ describe('descriptions of the new kinds', () => {
 
   it('describes an ATS element with its state', () => {
     expect(describeElement(ats(21, 0, 2, { label: 'QA1', state: 'B' }), t)).toBe(
-      'QA1, 2 мод., стан: Б',
+      'АВР QA1, 2 мод., стан: Б',
     )
     expect(describeElement(ats(21, 0, 3, { marking: 'M', state: 'off' }), t)).toBe(
       'АВР (M), 3 мод., стан: 0',

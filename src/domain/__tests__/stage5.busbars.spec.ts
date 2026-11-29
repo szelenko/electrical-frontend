@@ -183,7 +183,7 @@ describe('busbarIssues / invalidBusbarIds / issuesOfBusbar', () => {
     [
       'anchor is an ATS',
       busbar(60, 'L', id(24), 2),
-      [['firstElementId', 'anchorAts', 'Must refer to a device, not an ATS.']],
+      [['firstElementId', 'anchorAts', 'Must refer to a device, not an ATS or an accessory.']],
     ],
     ['count 1', busbar(60, 'L', id(20), 1), [['count', 'count', 'Must be between 2 and 60.']]],
     ['count 61', busbar(60, 'L', id(20), 61), [['count', 'count', 'Must be between 2 and 60.']]],

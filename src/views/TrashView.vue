@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import PanelNameForm from '@/components/PanelNameForm.vue'
 import PanelPagination from '@/components/PanelPagination.vue'
 import { useAsyncForm } from '@/composables/useAsyncForm'
@@ -45,9 +44,6 @@ function removePermanently(id: string, name: string) {
 <template>
   <main class="wide">
     <h1>{{ t('panels.trash.title') }}</h1>
-    <nav class="d-flex flex-wrap ga-3 align-center mb-2" :aria-label="t('common.navigation')">
-      <RouterLink :to="{ name: 'home' }">{{ t('panels.myPanels') }}</RouterLink>
-    </nav>
 
     <v-alert v-if="message" type="error" variant="tonal" density="compact" class="mb-3">
       {{ message }}

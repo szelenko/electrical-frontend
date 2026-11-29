@@ -512,6 +512,7 @@ describe('styles', () => {
       brown: '#7b4a1e',
       red: '#d32f2f',
       blue: '#1e5bd6',
+      grey: '#8a8f98',
       'green-yellow': '#2e9d3a',
     })
     expect(GREEN_YELLOW_OVERLAY).toEqual({ stroke: '#f2c200', dasharray: '3 3' })

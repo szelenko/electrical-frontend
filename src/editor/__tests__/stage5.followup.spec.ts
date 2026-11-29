@@ -196,11 +196,12 @@ describe('busbar properties: colour', () => {
   it('offers grey plus the five wire colours and shows the stored one', async () => {
     const { colourSelect } = await open('blue')
     expect((colourSelect.props('items') as { title: string }[]).map((i) => i.title)).toEqual([
-      'сірий',
+      'сірий (типовий)',
       'чорний',
       'коричневий',
       'червоний',
       'синій',
+      'сірий',
       'жовто-зелений',
     ])
     expect(selectValue(colourSelect)).toBe('blue')

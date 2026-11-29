@@ -19,7 +19,7 @@ import {
   rowBlock,
   run,
 } from '@/domain/__tests__/helpers'
-import { mountEditor, pointer, stubLayout } from './harness'
+import { addCard, addElement, mountEditor, openAddDialog, pointer, stubLayout } from './harness'
 import { t } from '@/i18n'
 import { choose, selectDisabled, selectIn, selectValue } from '@/test/vuetifySelect'
 
@@ -148,7 +148,7 @@ describe('busbar properties', () => {
     expect((fieldInput(wrapper, S, 'Кількість апаратів').element as HTMLInputElement).value).toBe(
       '3',
     )
-    expect(section(wrapper, S).text()).toContain('Перехід на L видалить проводи')
+    expect(section(wrapper, S).text()).toContain('Зміна типу видалить проводи')
   })
 
   it('LN to L deletes the wires on feed N as one entry; undo restores them', async () => {
@@ -222,20 +222,26 @@ describe('busbar properties', () => {
   })
 })
 
-describe('toolbar: add busbar', () => {
-  it('both buttons are disabled with a hint until a device is selected', async () => {
-    const { wrapper } = await mountEditor(noBus(), { toolbar: true })
-    for (const t of ['Додати шину L', 'Додати шину L+N']) {
-      expect(button(wrapper, t).attributes('disabled')).toBeDefined()
+describe('add-element dialog: busbars', () => {
+  const isDisabled = (kind: string) => addCard(kind)!.getAttribute('aria-disabled') === 'true'
+
+  it('both busbar cards are disabled with a hint until a device is selected', async () => {
+    const { store } = await mountEditor(noBus(), { header: true })
+    await openAddDialog()
+    for (const kind of ['busbar-l', 'busbar-ln']) {
+      expect(isDisabled(kind)).toBe(true)
+      expect(addCard(kind)!.getAttribute('title')).toContain('Виберіть апарат')
     }
-    expect(button(wrapper, 'Додати шину L').attributes('title')).toContain('Виберіть апарат')
+    addCard('busbar-l')!.click()
+    await nextTick()
+    expect(store.content?.rails[0]?.busbars).toEqual([])
   })
 
   it('with a selected device the busbar covers the free adjacent devices; one undoable entry', async () => {
-    const { wrapper, store } = await mountEditor(noBus(), { toolbar: true })
+    const { wrapper, store } = await mountEditor(noBus(), { header: true })
     store.select({ kind: 'element', id: id(20) })
     await nextTick()
-    await button(wrapper, 'Додати шину L+N').trigger('click')
+    await addElement('busbar-ln')
     const bar = store.content!.rails[0]!.busbars[0]!
     expect(bar).toMatchObject({ type: 'LN', firstElementId: id(20), count: 4 })
     expect(store.undoLabel && t(store.undoLabel)).toBe('Додати шину L+N')
@@ -244,36 +250,37 @@ describe('toolbar: add busbar', () => {
     expect(store.content?.rails[0]?.busbars).toEqual([])
   })
 
-  it('the L button adds an L busbar', async () => {
-    const { wrapper, store } = await mountEditor(noBus(), { toolbar: true })
+  it('the L card adds an L busbar', async () => {
+    const { store } = await mountEditor(noBus(), { header: true })
     store.select({ kind: 'element', id: id(21) })
     await nextTick()
-    await button(wrapper, 'Додати шину L').trigger('click')
+    await addElement('busbar-l')
     expect(store.content?.rails[0]?.busbars[0]).toMatchObject({ type: 'L', count: 3 })
   })
 
-  it('a device with no free neighbour on the right keeps the button disabled with the reason', async () => {
-    const { wrapper, store } = await mountEditor(noBus(), { toolbar: true })
+  it('a device with no free neighbour on the right keeps the cards disabled with the reason', async () => {
+    const { store } = await mountEditor(noBus(), { header: true })
     store.select({ kind: 'element', id: id(23) })
     await nextTick()
-    const b = button(wrapper, 'Додати шину L')
-    expect(b.attributes('disabled')).toBeDefined()
-    expect(b.attributes('title')).toContain('немає вільного суміжного апарата')
+    await openAddDialog()
+    expect(isDisabled('busbar-l')).toBe(true)
+    expect(addCard('busbar-l')!.getAttribute('title')).toContain('немає вільного суміжного апарата')
   })
 
   it('an already covered device cannot be an anchor', async () => {
-    const { wrapper, store } = await mountEditor(world(), { toolbar: true })
+    const { store } = await mountEditor(world(), { header: true })
     store.select({ kind: 'element', id: id(21) })
     await nextTick()
-    expect(button(wrapper, 'Додати шину L').attributes('disabled')).toBeDefined()
+    await openAddDialog()
+    expect(isDisabled('busbar-l')).toBe(true)
   })
 })
 
 describe('translucent mode', () => {
-  const toggleBtn = (w: Wrapper) => button(w, 'Прозорий режим')
+  const toggleBtn = (w: Wrapper) => w.get('[data-testid=translucent-toggle]')
 
-  it('the toolbar toggle flips aria-pressed and the bodies class; the choice is remembered', async () => {
-    const { wrapper } = await mountEditor(world(), { toolbar: true })
+  it('the header toggle flips aria-pressed and the bodies class; the choice is remembered', async () => {
+    const { wrapper } = await mountEditor(world(), { header: true })
     expect(toggleBtn(wrapper).attributes('aria-pressed')).toBe('false')
     expect(wrapper.get('[data-testid=bodies]').classes()).not.toContain('translucent')
     await toggleBtn(wrapper).trigger('click')
@@ -285,7 +292,7 @@ describe('translucent mode', () => {
   })
 
   it('the toggle works with the mode on (it is not disabled by itself)', async () => {
-    const { wrapper } = await mountEditor(world(), { toolbar: true })
+    const { wrapper } = await mountEditor(world(), { header: true })
     await toggleBtn(wrapper).trigger('click')
     expect(toggleBtn(wrapper).attributes('disabled')).toBeUndefined()
     await toggleBtn(wrapper).trigger('click')
@@ -294,7 +301,7 @@ describe('translucent mode', () => {
 
   it('starts on when the remembered choice is on', async () => {
     localStorage.setItem('electrical.editor.translucent', '1')
-    const { wrapper } = await mountEditor(world(), { toolbar: true })
+    const { wrapper } = await mountEditor(world(), { header: true })
     expect(toggleBtn(wrapper).attributes('aria-pressed')).toBe('true')
   })
 

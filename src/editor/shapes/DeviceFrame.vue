@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { hasCoil } from '@/domain/deviceStyles'
 import { terminalX, type ElementBox } from '@/domain/geometry'
 import { describeElement, type DeviceElement } from '@/domain/panelContent'
 import { t } from '@/i18n'
@@ -30,21 +31,21 @@ const panel = computed(() => ({
   w: props.box.w - 28,
   h: props.box.h - 2 * PANEL_TOP,
 }))
-const poleXs = computed(() =>
-  props.element.poles.map((_, i) =>
-    terminalX(props.box.x, props.element.widthModules, i, props.element.poles.length),
-  ),
-)
+const coil = computed(() => hasCoil(props.element.style))
+/** Slots per edge: the poles, plus the coil's last slot (A1 on the input edge, A2 on the output edge). */
+const slots = computed(() => props.element.poles.length + (coil.value ? 1 : 0))
+const slotX = (i: number) => terminalX(props.box.x, props.element.widthModules, i, slots.value)
+const poleXs = computed(() => props.element.poles.map((_, i) => slotX(i)))
+const coilX = computed(() => slotX(props.element.poles.length))
 const transit = computed(() =>
-  props.element.poles.flatMap((pole, i) =>
-    pole.transit
-      ? [terminalX(props.box.x, props.element.widthModules, i, props.element.poles.length)]
-      : [],
-  ),
+  props.element.poles.flatMap((pole, i) => (pole.transit ? [slotX(i)] : [])),
 )
+/** y of the A1 / A2 labels: just inside the terminal strip, next to their screws. */
+const coilTopLabel = computed(() => (props.box.sidesSwapped ? 'A2' : 'A1'))
+const coilBottomLabel = computed(() => (props.box.sidesSwapped ? 'A1' : 'A2'))
 const title = computed(() => describeElement(props.element, t))
 /** Screw and transit-mark size follow the pole pitch so neighbours never overlap. */
-const pitch = computed(() => props.box.w / props.element.poles.length)
+const pitch = computed(() => props.box.w / slots.value)
 const screwR = computed(() => Math.min(30, pitch.value * 0.4))
 const markS = computed(() => Math.min(12, pitch.value * 0.25))
 const markTop = computed(() => props.box.y + 58 + screwR.value + 6)
@@ -90,6 +91,30 @@ const markBottom = computed(() => props.box.y + props.box.h - 58 - screwR.value 
     <template v-for="x in poleXs" :key="x">
       <ScrewHead :x="x" :y="box.y + 58" :r="screwR" />
       <ScrewHead :x="x" :y="box.y + box.h - 58" :r="screwR" />
+    </template>
+    <template v-if="coil">
+      <ScrewHead :x="coilX" :y="box.y + 58" :r="screwR" />
+      <ScrewHead :x="coilX" :y="box.y + box.h - 58" :r="screwR" />
+      <text
+        :x="coilX"
+        :y="box.y + STRIP + 30"
+        class="coil-label"
+        text-anchor="middle"
+        v-bind="print?.pinLabel"
+        pointer-events="none"
+      >
+        {{ coilTopLabel }}
+      </text>
+      <text
+        :x="coilX"
+        :y="box.y + box.h - STRIP - 10"
+        class="coil-label"
+        text-anchor="middle"
+        v-bind="print?.pinLabel"
+        pointer-events="none"
+      >
+        {{ coilBottomLabel }}
+      </text>
     </template>
     <rect
       :x="panel.x"
@@ -171,6 +196,12 @@ const markBottom = computed(() => props.box.y + props.box.h - 58 - screwR.value 
 }
 .transit-mark {
   fill: #e0a100;
+}
+.coil-label {
+  font-size: 24px;
+  font-weight: 600;
+  fill: var(--schematic-muted);
+  user-select: none;
 }
 .marking {
   font-size: 36px;

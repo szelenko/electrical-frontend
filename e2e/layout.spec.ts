@@ -16,12 +16,17 @@ test.describe('layout at 1280x720', () => {
     expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1)
   })
 
-  test('the app bar is above the toolbar', async ({ page }) => {
+  test('the toolbar lives inside the app bar and the canvas starts below the bar', async ({
+    page,
+  }) => {
     await mockApi(page, server(panelContent()))
     await page.goto('/panels/p1')
     const appBar = (await page.locator('header').first().boundingBox())!
     const toolbar = (await page.getByRole('toolbar').boundingBox())!
-    expect(appBar.y + appBar.height).toBeLessThanOrEqual(toolbar.y + 1)
+    expect(toolbar.y).toBeGreaterThanOrEqual(appBar.y)
+    expect(toolbar.y + toolbar.height).toBeLessThanOrEqual(appBar.y + appBar.height)
+    const canvas = (await page.getByTestId('panel-canvas').boundingBox())!
+    expect(canvas.y).toBeGreaterThanOrEqual(appBar.y + appBar.height - 1)
   })
 })
 

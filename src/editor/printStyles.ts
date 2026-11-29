@@ -41,6 +41,7 @@ type Attrs = Record<string, string | number>
 const RED = '#c62828'
 const GREEN = '#2e9d3a'
 const YELLOW = '#f2c200'
+const DISPLAY = '#1c1f24'
 
 const line = (stroke: string, width: number, extra: Attrs = {}): Attrs => ({
   stroke,
@@ -102,6 +103,16 @@ export const PRINT_STYLES = {
 
   busbar: (fill: string): Attrs => box(fill, '#5c4306', 4),
   busbarFeed: { stroke: P['schematic-sheet'] } as Attrs,
+  /** Phase text of a three-phase busbar (pole inputs and feeds) and its sheet-coloured outline. */
+  phaseLabel: text(P['schematic-caption'], 22, 600),
+  phaseLabelHalo: {
+    fill: P['schematic-sheet'],
+    stroke: P['schematic-sheet'],
+    'stroke-width': 5,
+    'stroke-linejoin': 'round',
+    'font-size': 22,
+    'font-weight': 600,
+  } as Attrs,
 
   terminal: box(P['schematic-sheet'], P['schematic-frame'], 6),
 
@@ -123,10 +134,30 @@ export const PRINT_STYLES = {
     text(P[active ? 'schematic-caption' : 'schematic-part-strong'], 30, 700),
   testButton: box(YELLOW, '#8a6d00', 4),
 
-  display: { fill: '#1c1f24' } as Attrs,
+  display: { fill: DISPLAY } as Attrs,
   digits: (on: boolean): Attrs => ({ fill: on ? '#ff5a4d' : '#6b2f2c', 'font-weight': 700 }),
   led: (on: boolean): Attrs => ({ fill: on ? GREEN : P['schematic-part-strong'] }),
   button: box(P['schematic-device-alt'], P['schematic-part-edge'], 4),
+
+  /** Small terminal captions (A1 / A2, accessory roles). */
+  pinLabel: text(P['schematic-muted'], 24, 600),
+  /** Manual state window of a contactor / impulse relay: lit green when on. */
+  stateWindow: (on: boolean): Attrs =>
+    box(on ? GREEN : P['schematic-part-strong'], P['schematic-frame'], 4),
+  /** Line symbols (coil, surge-protector zigzag, socket earth clips). */
+  symbol: line(P['schematic-caption'], 8, {
+    fill: 'none',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  }),
+  /** Filled part of a symbol (arrow head, pin). */
+  symbolFill: { fill: P['schematic-caption'] } as Attrs,
+  /** A lamp lens in the given colour. */
+  lens: (fill: string): Attrs => box(fill, P['schematic-frame'], 4),
+  /** Dark socket holes (the display colour). */
+  hole: { fill: DISPLAY } as Attrs,
+  /** The Δ mark of an RCBO. */
+  deltaMark: text(P['schematic-part-strong'], 44, 700),
 
   atsBody: box(P['schematic-device'], P['schematic-frame'], 6),
   atsCover: { fill: P['schematic-part-strong'] } as Attrs,

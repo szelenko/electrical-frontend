@@ -3,9 +3,12 @@
  * Bend coordinates are integer tenths of a millimetre (the API carries mm with one decimal; the API layer
  * converts both ways). Elements and terminal blocks of a rail are ordered by offset.
  */
+import { atsInputName, atsOutputName } from './ats'
+import { busbarFeedName, busbarTypeName } from './busbars'
+import { accessoryRoleName, DEVICE_STYLE_DEFAULTS } from './deviceStyles'
 import type { Translate } from './translate'
 
-export type WireColour = 'black' | 'brown' | 'red' | 'blue' | 'green-yellow'
+export type WireColour = 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow'
 
 export interface CableWire {
   id: string
@@ -55,7 +58,17 @@ interface ElementBase {
 }
 
 /** Look and creation defaults of a device; no effect on the short-circuit check. */
-export type DeviceStyle = 'breaker' | 'rcd' | 'voltageRelay'
+export type DeviceStyle =
+  'breaker' | 'rcd' | 'voltageRelay' | 'rcbo' | 'switch' | 'contactor' | 'impulseRelay'
+
+/** What an accessory is: surge protector (ПЗІП), modular socket, indicator lamp. */
+export type AccessoryType = 'spd' | 'socket' | 'lamp'
+
+/** Phases of a surge protector, a lamp or an ATS. */
+export type Phases = 1 | 3
+
+/** Phases of a surge protector or a lamp. */
+export type AccessoryPhases = Phases
 
 /** An ordinary device: on/off state and poles (the unused ATS fields are `null`, as in the payload). */
 export interface DeviceElement extends ElementBase {
@@ -64,20 +77,48 @@ export interface DeviceElement extends ElementBase {
   on: boolean
   poles: { transit: boolean }[]
   state: null
+  /** Always null for a device; read as sent so that `validateContent` can report a stray value (absent = null). */
+  accessoryType?: AccessoryType | null
+  phases?: AccessoryPhases | null
 }
 
 export type AtsState = 'A' | 'B' | 'off'
 
-/** An automatic transfer switch: 4 inputs, 2 outputs, a source state; no poles, no on/off. */
+/**
+ * An automatic transfer switch: 4 inputs and 2 outputs (1 phase) or 8 and 4 (3 phases), a source state;
+ * no poles, no on/off.
+ */
 export interface AtsElement extends ElementBase {
   kind: 'ats'
   style: null
   state: AtsState
   on: null
   poles: null
+  /** Always null for an ATS; read as sent (absent = null). */
+  accessoryType?: AccessoryType | null
+  /** `1` or `3`; a missing or null value is read as 1 on load (any other value is kept for `validateContent`). */
+  phases: Phases
 }
 
-export type PanelElement = DeviceElement | AtsElement
+/**
+ * A surge protector, socket or lamp: terminals are addressed by role index (see `accessoryTerminals`),
+ * they conduct nothing; no poles, on/off, style or state (the unused fields are `null` as in the payload).
+ */
+export interface AccessoryElement extends ElementBase {
+  kind: 'accessory'
+  accessoryType: AccessoryType
+  /** `1` or `3` for a surge protector and a lamp, `null` for a socket. */
+  phases: AccessoryPhases | null
+  style: null
+  state: null
+  on: null
+  poles: null
+}
+
+export type PanelElement = DeviceElement | AtsElement | AccessoryElement
+
+/** Terminal side of a pole endpoint: the input/output edge, or `coil` (A1 on the input edge, A2 on the output edge). */
+export type PoleSide = 'input' | 'output' | 'coil'
 
 /**
  * A terminal block: a bar of joined contacts. On a rail it is 1 module wide with 1..12 contacts in a
@@ -95,9 +136,10 @@ export interface TerminalBlock {
 
 /**
  * A busbar anchored at a device: it covers the anchor and the next `count - 1` items of the rail
- * (in offset order) and joins their first input (L) or first two inputs (LN) to its feeds.
+ * (in offset order) and joins their inputs to its feeds: `L` the first, `LN` the first two, `L3` /
+ * `L3N` per device by pole count (see `busbarPhaseAssignment`).
  */
-export type BusbarType = 'L' | 'LN'
+export type BusbarType = 'L' | 'LN' | 'L3' | 'L3N'
 
 export interface Busbar {
   id: string
@@ -124,7 +166,7 @@ export type ContactSide = 'top' | 'bottom' | 'left' | 'right'
 
 /** The payload carries `contactSide: null` on pole and cable-wire endpoints; the model leaves it out. */
 export type Endpoint =
-  | { kind: 'pole'; elementId: string; poleIndex: number; side: 'input' | 'output' }
+  | { kind: 'pole'; elementId: string; poleIndex: number; side: PoleSide }
   | { kind: 'terminal'; terminalBlockId: string; terminalIndex: number; contactSide: ContactSide }
   | { kind: 'cableWire'; cableWireId: string }
   | { kind: 'busbar'; busbarId: string; feedIndex: number }
@@ -230,6 +272,7 @@ function isWireColour(colour: string): colour is WireColour {
     colour === 'brown' ||
     colour === 'red' ||
     colour === 'blue' ||
+    colour === 'grey' ||
     colour === 'green-yellow'
   )
 }
@@ -292,20 +335,35 @@ export function atsStateName(state: AtsState, t: Translate): string {
   return t(`domain.ats.state.${state}`)
 }
 
-/** "Автомат (QF1), 2 мод., полюсів: 2, увімкнено, транзитні полюси: 2". */
+/** The type name (style, ATS, accessory type), then the label and the marking: "АВДТ Q1 (QF1)". */
+function elementTitle(typeName: string, element: PanelElement): string {
+  return [typeName, element.label, element.marking ? `(${element.marking})` : '']
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** "АВДТ Q1 (QF1), 2 мод., полюсів: 2, увімкнено, транзитні полюси: 2"; the type is always named. */
 export function describeElement(element: PanelElement, t: Translate): string {
-  const name =
-    element.label || (element.kind === 'ats' ? t('domain.ats.name') : t('domain.element.noName'))
-  const title = element.marking ? `${name} (${element.marking})` : name
   if (element.kind === 'ats') {
-    return t('domain.element.atsSummary', {
-      title,
+    const summary = t('domain.element.atsSummary', {
+      title: elementTitle(t('domain.ats.name'), element),
       width: element.widthModules,
       state: atsStateName(element.state, t),
     })
+    return element.phases === 3
+      ? `${summary}, ${t('domain.element.phases', { n: element.phases })}`
+      : summary
+  }
+  if (element.kind === 'accessory') {
+    const parts = [
+      elementTitle(t(`domain.accessory.type.${element.accessoryType}`), element),
+      t('domain.element.modules', { n: element.widthModules }),
+    ]
+    if (element.phases !== null) parts.push(t('domain.element.phases', { n: element.phases }))
+    return parts.join(', ')
   }
   const parts = [
-    title,
+    elementTitle(t(DEVICE_STYLE_DEFAULTS[element.style].titleKey), element),
     t('domain.element.modules', { n: element.widthModules }),
     t('domain.element.poles', { n: element.poles.length }),
     element.on ? t('domain.element.on') : t('domain.element.off'),
@@ -345,13 +403,28 @@ export function describeEndpoint(content: PanelContent, endpoint: Endpoint, t: T
         ? element.marking || element.label || t('domain.ordinal', { n: index + 1 })
         : '?'
       if (element?.kind === 'ats') {
-        return endpoint.side === 'input'
-          ? t('domain.endpoint.atsInput', {
-              name,
-              source: t(endpoint.poleIndex < 2 ? 'domain.ats.sourceA' : 'domain.ats.sourceB'),
-              line: endpoint.poleIndex % 2 === 0 ? 'L' : 'N',
-            })
-          : t('domain.endpoint.atsOutput', { name, line: endpoint.poleIndex === 0 ? 'L' : 'N' })
+        if (endpoint.side === 'input') {
+          const input = atsInputName(endpoint.poleIndex, element.phases)
+          return t('domain.endpoint.atsInput', {
+            name,
+            source: t(input.source === 'A' ? 'domain.ats.sourceA' : 'domain.ats.sourceB'),
+            line: input.line,
+          })
+        }
+        return t('domain.endpoint.atsOutput', {
+          name,
+          line: atsOutputName(endpoint.poleIndex, element.phases),
+        })
+      }
+      if (element?.kind === 'accessory') {
+        return t('domain.endpoint.accessory', {
+          kind: t(`domain.accessory.type.${element.accessoryType}`),
+          name,
+          role: accessoryRoleName(endpoint.poleIndex, element.phases),
+        })
+      }
+      if (endpoint.side === 'coil') {
+        return t('domain.endpoint.coil', { name, terminal: endpoint.poleIndex === 0 ? 'A1' : 'A2' })
       }
       return t('domain.endpoint.device', {
         name,
@@ -364,9 +437,9 @@ export function describeEndpoint(content: PanelContent, endpoint: Endpoint, t: T
       const index = all.findIndex((b) => b.id === endpoint.busbarId)
       const busbar = all[index]
       return t('domain.endpoint.busbar', {
-        type: busbar ? busbar.type : '?',
+        type: busbar ? busbarTypeName(busbar.type) : '?',
         n: index === -1 ? '?' : index + 1,
-        feed: endpoint.feedIndex === 0 ? 'L' : 'N',
+        feed: busbarFeedName(busbar?.type, endpoint.feedIndex),
       })
     }
     case 'terminal': {

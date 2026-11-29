@@ -50,7 +50,7 @@ describe('limits mirror the backend PanelContentValidator constants', () => {
   ])('%s = %i', (_n, actual, expected) => expect(actual).toBe(expected))
 
   it('colour and cross-section sets are the allowed ones', () => {
-    expect([...WIRE_COLOURS]).toEqual(['black', 'brown', 'red', 'blue', 'green-yellow'])
+    expect([...WIRE_COLOURS]).toEqual(['black', 'brown', 'red', 'blue', 'grey', 'green-yellow'])
     expect([...WIRE_CROSS_SECTIONS]).toEqual(['1', '1.5', '2.5', '4', '6'])
   })
 

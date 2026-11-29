@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  addElement,
   element,
   id,
   mockApi,
@@ -68,7 +69,7 @@ test('a block added to the bottom row is dragged to the top row, saved and still
   await expect(top).toHaveCount(1)
   await expect(bottom).toHaveCount(1)
 
-  await page.getByTestId('add-row-block-bottom').click()
+  await addElement(page, 'row-block-bottom')
   await expect(rowBlockEl(page)).toHaveCount(1)
   expect(await insideBand(rowBlockEl(page), bottom)).toBe(true)
   expect(await insideBand(rowBlockEl(page), top)).toBe(false)
@@ -99,7 +100,7 @@ test('undo of the drag between the rows puts the block back into the bottom row'
   page,
 }) => {
   await open(page)
-  await page.getByTestId('add-row-block-bottom').click()
+  await addElement(page, 'row-block-bottom')
   const from = await centre(rowBlockEl(page))
   const to = await centre(page.getByTestId('terminal-row'))
   await drag(page, from, { x: from.x, y: to.y })

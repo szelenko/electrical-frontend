@@ -1,9 +1,17 @@
 /** Default wire colour from the start contact (W3, extended for coloured terminal blocks). */
 import { endpointKey, type Endpoint, type PanelContent, type WireColour } from './panelContent'
 
+/** Default colour of a wire started on a busbar feed, by feed role (0 = L/L1, 1 = N, 2 = L2, 3 = L3). */
+export const FEED_COLOURS: Readonly<Record<number, WireColour>> = {
+  0: 'brown',
+  1: 'blue',
+  2: 'black',
+  3: 'grey',
+}
+
 /**
  * A cable-wire contact gives its wire's colour; a contact of a coloured terminal block gives the
- * block's colour; a busbar feed gives brown (L) or blue (N); otherwise a pole or terminal gives the
+ * block's colour; a busbar feed gives its role colour (L/L1 brown, L2 black, L3 grey, N blue); otherwise a pole or terminal gives the
  * colour of the first wire (in draw order) already attached to it; otherwise `fallback`.
  */
 export function defaultWireColour(
@@ -28,8 +36,7 @@ export function defaultWireColour(
     if (colour) return colour
   }
   if (start.kind === 'busbar') {
-    // feed L is brown, feed N blue
-    return start.feedIndex === 0 ? 'brown' : 'blue'
+    return FEED_COLOURS[start.feedIndex] ?? 'brown'
   }
   const key = endpointKey(start)
   const attached = content.wires.find(

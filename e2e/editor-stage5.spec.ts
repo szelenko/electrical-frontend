@@ -1,9 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  addCard,
+  closeDialogWithEscape,
+  addElement,
   busbar,
   element,
   id,
   mockApi,
+  openAddDialog,
   panelContent,
   pickOption,
   press,
@@ -44,23 +48,27 @@ test('adds three devices and an L+N busbar, wires the feeds and saves the busbar
     .getByTestId('rail')
     .first()
     .click({ position: { x: 20, y: 5 } })
-  for (let i = 0; i < 3; i++) await button(page, 'Додати автомат').click()
-  await expect(page.getByTestId('element')).toHaveCount(3)
+  for (let i = 0; i < 3; i++) await addElement(page, 'breaker')
+  await expect(page.getByTestId('panel-canvas').getByTestId('element')).toHaveCount(3)
 
-  // the busbar needs a selected device; without one both buttons are disabled
+  // the busbar needs a selected device; without one both cards are disabled
   // click the free part of the rail (the devices cover its left end)
   const railBox = (await page.getByTestId('rail').first().boundingBox())!
   await page
     .getByTestId('rail')
     .first()
     .click({ position: { x: railBox.width * 0.8, y: 5 } })
-  await expect(button(page, 'Додати шину L+N')).toBeDisabled()
+  await openAddDialog(page)
+  await expect(addCard(page, 'busbar-ln')).toHaveAttribute('aria-disabled', 'true')
+  await closeDialogWithEscape(page)
+  await expect(page.getByTestId('add-element-dialog')).toBeHidden()
   await page
+    .getByTestId('panel-canvas')
     .getByTestId('element')
     .first()
     .click({ position: { x: 6, y: 6 }, timeout: 3000 })
-  await button(page, 'Додати шину L+N').click()
-  const bar = page.getByTestId('busbar')
+  await addElement(page, 'busbar-ln')
+  const bar = page.getByTestId('panel-canvas').getByTestId('busbar')
   await expect(bar).toHaveCount(1)
   await expect(page.getByRole('region', { name: 'Властивості шини' })).toBeVisible()
   const busbarId = (await bar.getAttribute('data-id')) as string
@@ -154,7 +162,7 @@ test.describe('translucent mode', () => {
     page,
   }) => {
     await open(page, two())
-    const toggle = button(page, 'Прозорий режим')
+    const toggle = page.getByTestId('translucent-toggle')
     await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-pressed', 'true')

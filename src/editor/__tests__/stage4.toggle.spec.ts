@@ -1,10 +1,9 @@
-/** Stage 4 follow-up: keyboard switching, layering of the toggle zones, read-only affordance, unknown style. */
+/** Stage 4 follow-up: keyboard switching, layering of the toggle zones, read-only affordance. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { newDevice } from '@/domain/deviceStyles'
 import type { PanelContent } from '@/domain/panelContent'
 import { addAuto, ats, content, cw, id, inputCable, pole, rail } from '@/domain/__tests__/helpers'
-import { deviceShapes, shapeFor } from '../shapes/registry'
 import { mountEditor, stubLayout } from './harness'
 import { t } from '@/i18n'
 
@@ -142,21 +141,5 @@ describe('toggle zones sit above the wires', () => {
     expect(on(store.content)).toBe(false)
     expect(store.selection).toEqual({ kind: 'element', id: id(20) })
     expect(store.undoLabel && t(store.undoLabel)).toBe('Перемкнути')
-  })
-})
-
-describe('registry fallback for an unknown style', () => {
-  it('shapeFor returns the style component, and the breaker for an unknown style', () => {
-    expect(shapeFor('rcd')).toBe(deviceShapes.rcd)
-    expect(shapeFor('voltageRelay')).toBe(deviceShapes.voltageRelay)
-    expect(shapeFor('fuse' as never)).toBe(deviceShapes.breaker)
-  })
-
-  it('renders the element with a default shape instead of failing', async () => {
-    const odd = structuredClone(base)
-    ;(odd.rails[0]!.elements[0] as { style: string }).style = 'fuse'
-    const { wrapper } = await mountEditor(odd)
-    expect(wrapper.find(`[data-testid=element][data-id="${id(20)}"]`).exists()).toBe(true)
-    expect(wrapper.find(`[data-testid=toggle][data-id="${id(20)}"]`).exists()).toBe(true)
   })
 })

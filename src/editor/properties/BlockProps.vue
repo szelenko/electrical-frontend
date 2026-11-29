@@ -21,7 +21,7 @@ const rowId = computed(() => found.value?.row ?? null)
 const colourValue = computed(() => found.value?.block.colour ?? '')
 const colourItems = computed(() =>
   BLOCK_COLOURS.map((c) => ({
-    title: c ? colourName(c, t) : t('domain.colour.grey'),
+    title: c ? colourName(c, t) : t('domain.colour.default'),
     value: c ?? '',
   })),
 )

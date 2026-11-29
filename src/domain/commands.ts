@@ -7,6 +7,8 @@
 import { busbarCover, busbarCovering, coveredDevices, maxBusbarCount, railItems } from './busbars'
 import { computeLayout, endpointPoint, rowCapacity, type Pt } from './geometry'
 import { buildIndex } from './contentIndex'
+import { atsHasTerminal } from './ats'
+import { accessoryHasPhases, accessoryTerminals, hasCoil } from './deviceStyles'
 import {
   CABLE_CROSS_SECTION_RULE,
   checkDecimal,
@@ -15,9 +17,14 @@ import {
   DEFAULT_FREQUENCY,
   DEFAULT_RAIL_SPACING_MM,
   DEFAULT_VOLTAGE,
+  ACCESSORY_PHASES,
+  ACCESSORY_TYPES,
   DEVICE_STYLES,
   FREQUENCY_RULE,
   ATS_MIN_WIDTH,
+  ATS_PHASES,
+  BUSBAR_FEEDS,
+  BUSBAR_TYPES,
   BLOCK_COLOURS,
   MAX_RAIL_BLOCK_TERMINALS,
   MAX_ROW_BLOCK_TERMINALS,
@@ -38,6 +45,7 @@ import {
   MAX_COORD_U,
   roundTo,
   MAX_WIRES,
+  coilPolesFit,
   maxPolesForWidth,
   SPACING_RULE,
   VOLTAGE_RULE,
@@ -46,6 +54,7 @@ import {
 } from './limits'
 import {
   checkElementWidth,
+  styleChangeProblem,
   checkPlacement,
   checkRailWidth,
   checkRowPlacement,
@@ -68,6 +77,8 @@ import {
   rowBlocks,
   rowOfBlock,
   type AtsState,
+  type AccessoryElement,
+  type AccessoryPhases,
   type AtsElement,
   type Busbar,
   type BusbarType,
@@ -79,6 +90,7 @@ import {
   type InputCable,
   type OutputCable,
   type OutputLoad,
+  type Phases,
   type PanelContent,
   type PanelElement,
   type PanelWire,
@@ -101,6 +113,7 @@ export type Rejection =
   | 'readOnly'
   | 'busbarNoRoom'
   | 'busbarRange'
+  | 'coilUnderBusbar'
   | 'rowNoRoom'
 
 export type CommandOutcome =
@@ -424,14 +437,30 @@ export function addElement(railId: string, element: PanelElement): Command {
     requireFreeIds(content, element.id)
     requireText(element.label, MAX_LABEL_LENGTH)
     requireText(element.marking, MAX_MARKING_LENGTH)
-    if (element.kind === 'ats') {
-      if (element.widthModules < ATS_MIN_WIDTH) reject('tooNarrowForAts')
-      if (!ATS_STATES.includes(element.state)) reject('invalid', 'state')
-    } else if (
-      element.poles.length < 1 ||
-      element.poles.length > maxPolesForWidth(element.widthModules)
-    ) {
-      reject('tooNarrowForPoles')
+    switch (element.kind) {
+      case 'ats':
+        if (element.widthModules < ATS_MIN_WIDTH) reject('tooNarrowForAts')
+        if (!ATS_STATES.includes(element.state)) reject('invalid', 'state')
+        if (!ATS_PHASES.includes(element.phases)) reject('invalid', 'phases')
+        break
+      case 'device':
+        if (!DEVICE_STYLES.includes(element.style)) reject('invalid', 'style')
+        if (hasCoil(element.style)) {
+          if (!coilPolesFit(element.poles.length, element.widthModules)) reject('tooNarrowForCoil')
+        } else if (
+          element.poles.length < 1 ||
+          element.poles.length > maxPolesForWidth(element.widthModules)
+        ) {
+          reject('tooNarrowForPoles')
+        }
+        break
+      case 'accessory':
+        checkAccessoryType(element.accessoryType, element.phases)
+        break
+      default: {
+        const unreachable: never = element
+        return unreachable
+      }
     }
     const error = checkPlacement(
       rail,
@@ -448,6 +477,21 @@ export function addElement(railId: string, element: PanelElement): Command {
 
 const ATS_STATES: readonly AtsState[] = ['A', 'B', 'off']
 
+/** A surge protector and a lamp have 1 or 3 phases, a socket none. */
+function checkAccessoryType(
+  type: AccessoryElement['accessoryType'],
+  phases: AccessoryPhases | null,
+) {
+  if (!ACCESSORY_TYPES.includes(type)) reject('invalid', 'accessoryType')
+  if (
+    accessoryHasPhases(type)
+      ? phases === null || !ACCESSORY_PHASES.includes(phases)
+      : phases !== null
+  ) {
+    reject('invalid', 'phases')
+  }
+}
+
 export interface ElementPatch {
   /** Devices only; keeps width and poles. */
   style?: DeviceStyle
@@ -461,6 +505,8 @@ export interface ElementPatch {
   sidesSwapped?: boolean
   /** ATS only. */
   state?: AtsState
+  /** Surge protector, lamp and ATS only; keeps the width. */
+  phases?: Phases
 }
 
 /** Applies the patch to an ATS (kind never changes); returns the same object when nothing differs. */
@@ -470,8 +516,11 @@ function patchAts(element: AtsElement, patch: ElementPatch): AtsElement {
   }
   const state = patch.state ?? element.state
   if (!ATS_STATES.includes(state)) reject('invalid', 'state')
+  const phases = patch.phases ?? element.phases
+  if (!ATS_PHASES.includes(phases)) reject('invalid', 'phases')
   const next: AtsElement = {
     ...element,
+    phases,
     widthModules: patch.widthModules ?? element.widthModules,
     label: patch.label ?? element.label,
     marking: patch.marking ?? element.marking,
@@ -481,11 +530,33 @@ function patchAts(element: AtsElement, patch: ElementPatch): AtsElement {
   return next
 }
 
+/** Applies the patch to an accessory (type never changes); only label, marking, width, sides and phases. */
+function patchAccessory(element: AccessoryElement, patch: ElementPatch): AccessoryElement {
+  if (
+    patch.poleCount !== undefined ||
+    patch.on !== undefined ||
+    patch.style !== undefined ||
+    patch.state !== undefined
+  ) {
+    reject('invalid', 'kind')
+  }
+  const phases = patch.phases ?? element.phases
+  checkAccessoryType(element.accessoryType, phases)
+  return {
+    ...element,
+    widthModules: patch.widthModules ?? element.widthModules,
+    label: patch.label ?? element.label,
+    marking: patch.marking ?? element.marking,
+    sidesSwapped: patch.sidesSwapped ?? element.sidesSwapped,
+    phases,
+  }
+}
+
 function patchDevice(
   element: DeviceElement,
   patch: ElementPatch,
 ): { next: DeviceElement; poleCount: number } {
-  if (patch.state !== undefined) reject('invalid', 'kind')
+  if (patch.state !== undefined || patch.phases !== undefined) reject('invalid', 'kind')
   const style = patch.style ?? element.style
   if (!DEVICE_STYLES.includes(style)) reject('invalid', 'style')
   const poleCount = patch.poleCount ?? element.poles.length
@@ -521,23 +592,45 @@ export function updateElement(id: string, patch: ElementPatch): Command {
     const { railIndex, rail, index, element } = elementLocation(content, id)
     let next: PanelElement
     let poleCount = 0
-    if (element.kind === 'ats') {
-      next = patchAts(element, patch)
-    } else {
-      const patched = patchDevice(element, patch)
-      next = patched.next
-      poleCount = patched.poleCount
+    switch (element.kind) {
+      case 'ats':
+        next = patchAts(element, patch)
+        break
+      case 'accessory':
+        next = patchAccessory(element, patch)
+        break
+      case 'device': {
+        const patched = patchDevice(element, patch)
+        next = patched.next
+        poleCount = patched.poleCount
+        break
+      }
+      default: {
+        const unreachable: never = element
+        return unreachable
+      }
     }
     if (next.label !== element.label) requireText(next.label, MAX_LABEL_LENGTH)
     if (next.marking !== element.marking) requireText(next.marking, MAX_MARKING_LENGTH)
     const polesChanged = element.kind === 'device' && poleCount !== element.poles.length
-    if (next.widthModules !== element.widthModules || polesChanged) {
+    const wasCoil = element.kind === 'device' && hasCoil(element.style)
+    const nowCoil = next.kind === 'device' && hasCoil(next.style)
+    if (element.kind === 'device' && next.kind === 'device' && next.style !== element.style) {
+      const problem = styleChangeProblem(
+        rail,
+        { ...element, widthModules: next.widthModules, poles: next.poles },
+        next.style,
+      )
+      if (problem) reject(problem)
+    }
+    if (next.widthModules !== element.widthModules || polesChanged || nowCoil !== wasCoil) {
       const error = checkElementWidth(
         rail,
         content.railWidthModules,
         element,
         next.widthModules,
         poleCount,
+        nowCoil,
       )
       if (error) reject(error)
     }
@@ -549,6 +642,7 @@ export function updateElement(id: string, patch: ElementPatch): Command {
       next.on === element.on &&
       next.style === element.style &&
       next.state === element.state &&
+      next.phases === element.phases &&
       next.sidesSwapped === element.sidesSwapped
     ) {
       return content
@@ -567,13 +661,31 @@ export function updateElement(id: string, patch: ElementPatch): Command {
       }
     }
     const after = replaceRail(content, railIndex, { ...rail, elements })
-    const cascade =
-      element.kind === 'device' && poleCount < element.poles.length
-        ? dropWires(
-            after,
-            (e) => e.kind === 'pole' && e.elementId === id && e.poleIndex >= poleCount,
-          )
-        : { content: after, removedWires: 0 }
+    // wires on terminals that vanish go with them: poles above the new count, the coil of a style
+    // without one, the roles an accessory variant no longer has
+    let vanished: ((e: Endpoint) => boolean) | null = null
+    if (element.kind === 'device' && (poleCount < element.poles.length || (wasCoil && !nowCoil))) {
+      vanished = (e) =>
+        e.kind === 'pole' &&
+        e.elementId === id &&
+        (e.side === 'coil' ? !nowCoil : e.poleIndex >= poleCount)
+    } else if (element.kind === 'ats' && next.kind === 'ats' && next.phases !== element.phases) {
+      // 3 -> 1 drops the wires on inputs 4-7 and outputs 2-3; 1 -> 3 deletes nothing
+      const phases = next.phases
+      vanished = (e) =>
+        e.kind === 'pole' &&
+        e.elementId === id &&
+        e.side !== 'coil' &&
+        !atsHasTerminal(phases, e.side, e.poleIndex)
+    } else if (element.kind === 'accessory' && next.kind === 'accessory') {
+      const now = accessoryTerminals(next.accessoryType, next.phases)
+      vanished = (e) =>
+        e.kind === 'pole' &&
+        e.elementId === id &&
+        e.side !== 'coil' &&
+        !now[e.side].includes(e.poleIndex)
+    }
+    const cascade = vanished ? dropWires(after, vanished) : { content: after, removedWires: 0 }
     return settle(content, cascade.content, cascade.removedWires)
   })
 }
@@ -1201,7 +1313,7 @@ export function addBusbar(spec: { id: string; type: BusbarType; firstElementId: 
     if (element.kind !== 'device') reject('busbarNoRoom', 'ats')
     if (rail.busbars.length >= MAX_BUSBARS_PER_RAIL) reject('limit', 'busbars')
     requireFreeIds(content, spec.id)
-    if (spec.type !== 'L' && spec.type !== 'LN') reject('invalid', 'type')
+    if (!BUSBAR_TYPES.includes(spec.type)) reject('invalid', 'type')
     const count = maxBusbarCount(rail, element.id)
     if (count < MIN_BUSBAR_COUNT) reject('busbarNoRoom')
     const busbar: Busbar = {
@@ -1217,7 +1329,8 @@ export function addBusbar(spec: { id: string; type: BusbarType; firstElementId: 
 }
 
 /**
- * Changes the type and/or the covered count of a busbar. LN to L deletes the wires on the N feed;
+ * Changes the type and/or the covered count of a busbar. A type change deletes the wires on the feed
+ * roles the new type lacks (the covered poles of a three-phase busbar may be re-phased);
  * the count must stay within 2..the adjacent free devices from the anchor.
  */
 export function updateBusbar(
@@ -1235,16 +1348,21 @@ export function updateBusbar(
     const colour = patch.colour === undefined ? busbar.colour : patch.colour
     if (type === busbar.type && count === busbar.count && colour === busbar.colour) return content
     if (!BLOCK_COLOURS.includes(colour)) reject('invalid', 'colour')
-    if (type !== 'L' && type !== 'LN') reject('invalid', 'type')
+    if (!BUSBAR_TYPES.includes(type)) reject('invalid', 'type')
     if (!Number.isInteger(count) || count < MIN_BUSBAR_COUNT) reject('busbarRange')
     if (count !== busbar.count && count > maxBusbarCount(rail, busbar.firstElementId, id)) {
       reject('busbarRange')
     }
     const busbars = rail.busbars.map((b, i) => (i === index ? { ...b, type, count, colour } : b))
     const after = replaceRail(content, railIndex, { ...rail, busbars })
+    // wires on feed roles the new type does not have go with them (L3N -> L3 drops N, L3 -> LN drops L2/L3, ...)
+    const feeds = BUSBAR_FEEDS[type]
     const cascade =
-      type === 'L' && busbar.type === 'LN'
-        ? dropWires(after, (e) => e.kind === 'busbar' && e.busbarId === id && e.feedIndex >= 1)
+      type !== busbar.type
+        ? dropWires(
+            after,
+            (e) => e.kind === 'busbar' && e.busbarId === id && !feeds.includes(e.feedIndex),
+          )
         : { content: after, removedWires: 0 }
     return settle(content, cascade.content, cascade.removedWires)
   })
@@ -1414,10 +1532,15 @@ export function resetRoute(wireId: string): Command {
 export function toggleElement(id: string): Command {
   return define((content) => {
     const { railIndex, rail, index, element } = elementLocation(content, id)
+    if (element.kind === 'accessory') reject('invalid', 'kind')
+    const atsState: AtsState =
+      element.kind === 'ats' && element.state === 'A'
+        ? 'off'
+        : element.kind === 'ats' && element.state === 'off'
+          ? 'B'
+          : 'A'
     const next: PanelElement =
-      element.kind === 'ats'
-        ? { ...element, state: element.state === 'A' ? 'off' : element.state === 'off' ? 'B' : 'A' }
-        : { ...element, on: !element.on }
+      element.kind === 'ats' ? { ...element, state: atsState } : { ...element, on: !element.on }
     const elements = rail.elements.map((e, i) => (i === index ? next : e))
     return replaceRail(content, railIndex, { ...rail, elements })
   })

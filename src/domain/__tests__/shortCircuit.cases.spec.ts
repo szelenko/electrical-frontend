@@ -92,9 +92,57 @@ describe('shared fixture: strict reading', () => {
       'block_id_shared_by_both_rows_is_rejected',
       'bottom_row_block_with_left_contact_side_is_rejected',
       'cable_sides_left_and_right_do_not_change_the_check',
+      'lamp_l_and_n_on_two_sources_no_short',
+      'lamp_three_phase_on_three_sources_no_short',
+      'coil_a1_and_a2_on_two_sources_no_short',
+      'contactor_coil_and_pole_input_on_two_sources_no_short',
+      'contactor_on_between_two_sources_short',
+      'contactor_off_between_two_sources_no_short',
+      'contactor_off_transit_pole_between_two_sources_short',
+      'contactor_off_pole_1_stays_open_while_pole_0_is_transit_no_short',
+      'impulse_relay_on_between_two_sources_short',
+      'socket_l_n_pe_on_three_sources_no_short',
+      'socket_l_and_n_bridged_by_a_wire_short',
+      'spd_l_n_and_pe_on_three_sources_no_short',
+      'spd_three_phase_l1_l2_l3_and_pe_no_short',
+      'lamp_behind_an_on_breaker_with_n_on_source_2_no_short',
+      'rcbo_and_switch_under_ln_busbar_no_short',
+      'rcbo_and_switch_under_ln_busbar_l_source_on_neutral_input_short',
+      'rcbo_on_switch_on_outputs_bridged_under_ln_busbar_short',
+      'coil_terminal_on_a_breaker_is_rejected',
+      'coil_terminal_index_2_is_rejected',
+      'single_phase_lamp_l2_terminal_is_rejected',
+      'socket_output_side_terminal_is_rejected',
+      'surge_protector_without_phases_is_rejected',
+      'impulse_relay_with_4_poles_on_1_module_is_rejected',
+      'busbar_anchored_on_a_contactor_is_rejected',
+      'busbar_covering_a_contactor_is_rejected',
+      'busbar_covering_an_accessory_is_rejected',
+      'busbar_anchored_on_an_accessory_is_rejected',
     ]) {
       expect(names).toContain(required)
     }
+  })
+
+  it('exercises accessories, coil terminals and every new device style', () => {
+    const text = JSON.stringify(cases.map((c) => c.panel))
+    for (const needle of [
+      '"kind":"accessory"',
+      '"side":"coil"',
+      '"accessoryType":"spd"',
+      '"accessoryType":"socket"',
+      '"accessoryType":"lamp"',
+      '"style":"contactor"',
+      '"style":"impulseRelay"',
+      '"style":"rcbo"',
+      '"style":"switch"',
+    ]) {
+      expect(text.includes(needle)).toBe(true)
+    }
+  })
+
+  it('every case of the new elements is read strictly (no unknown kind, style or type)', () => {
+    for (const c of cases) expect(() => normalizeContent(c.panel)).not.toThrow()
   })
 
   it('case names are unique', () => {

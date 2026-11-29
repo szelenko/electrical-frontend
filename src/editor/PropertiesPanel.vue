@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { t } from '@/i18n'
 import { usePanelEditorStore } from '@/stores/panelEditor'
+import AccessoryProps from './properties/AccessoryProps.vue'
 import AtsProps from './properties/AtsProps.vue'
 import BlockProps from './properties/BlockProps.vue'
 import CableProps from './properties/CableProps.vue'
@@ -41,6 +42,11 @@ const elementKind = computed(() =>
     <RailProps v-if="target?.kind === 'rail'" :key="target.id" :id="target.id" />
     <AtsProps
       v-else-if="target?.kind === 'element' && elementKind === 'ats'"
+      :key="target.id"
+      :id="target.id"
+    />
+    <AccessoryProps
+      v-else-if="target?.kind === 'element' && elementKind === 'accessory'"
       :key="target.id"
       :id="target.id"
     />

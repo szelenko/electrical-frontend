@@ -74,7 +74,6 @@ async function logout() {
     </section>
 
     <p class="d-flex flex-wrap ga-3 align-center">
-      <RouterLink :to="{ name: 'home' }">{{ t('auth.account.toPanels') }}</RouterLink>
       <v-btn type="button" :disabled="loggingOut" @click="logout">
         {{ t('auth.account.logout') }}
       </v-btn>

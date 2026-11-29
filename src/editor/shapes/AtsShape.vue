@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ElementBox } from '@/domain/geometry'
+import { atsInputName, atsOutputName, atsRoles } from '@/domain/ats'
 import { terminalX } from '@/domain/geometry'
 import { describeElement, type AtsElement } from '@/domain/panelContent'
 import { t } from '@/i18n'
@@ -24,24 +25,55 @@ const props = defineProps<{
 const cx = computed(() => props.box.x + props.box.w / 2)
 const w = computed(() => props.element.widthModules)
 const swapped = computed(() => props.element.sidesSwapped)
-const groupLabelY = computed(() =>
-  swapped.value ? props.box.y + props.box.h - 118 : props.box.y + 142,
-)
-const groups = computed(() => [
-  {
-    text: t('domain.ats.sourceA'),
-    x: (terminalX(props.box.x, w.value, 0, 4) + terminalX(props.box.x, w.value, 1, 4)) / 2,
-  },
-  {
-    text: t('domain.ats.sourceB'),
-    x: (terminalX(props.box.x, w.value, 2, 4) + terminalX(props.box.x, w.value, 3, 4)) / 2,
-  },
-])
+const phases = computed(() => props.element.phases)
+const threePhase = computed(() => phases.value === 3)
+const roles = computed(() => atsRoles(phases.value))
+const groupLabelY = computed(() => {
+  // a 3-phase ATS keeps the terminal captions between the strip and the group label
+  const shift = threePhase.value ? 30 : 0
+  return swapped.value ? props.box.y + props.box.h - 118 - shift : props.box.y + 142 + shift
+})
+const inXs = computed(() => {
+  const n = roles.value.input.length
+  return roles.value.input.map((_, slot) => terminalX(props.box.x, w.value, slot, n))
+})
+const outXs = computed(() => {
+  const n = roles.value.output.length
+  return roles.value.output.map((_, slot) => terminalX(props.box.x, w.value, slot, n))
+})
+const groups = computed(() => {
+  const half = inXs.value.length / 2
+  const centre = (xs: number[]) => xs.reduce((sum, x) => sum + x, 0) / xs.length
+  return [
+    { text: t('domain.ats.sourceA'), x: centre(inXs.value.slice(0, half)) },
+    { text: t('domain.ats.sourceB'), x: centre(inXs.value.slice(half)) },
+  ]
+})
+/** Line captions (L1 / L2 / L3 / N) next to the terminals, drawn for a 3-phase ATS only. */
+const captions = computed(() => {
+  if (!threePhase.value) return []
+  const topY = props.box.y + 134
+  const bottomY = props.box.y + props.box.h - 116
+  const inputY = swapped.value ? bottomY : topY
+  const outputY = swapped.value ? topY : bottomY
+  return [
+    ...roles.value.input.map((role, slot) => ({
+      key: `i${slot}`,
+      x: inXs.value[slot] as number,
+      y: inputY,
+      text: atsInputName(role, 3).line,
+    })),
+    ...roles.value.output.map((role, slot) => ({
+      key: `o${slot}`,
+      x: outXs.value[slot] as number,
+      y: outputY,
+      text: atsOutputName(role, 3),
+    })),
+  ]
+})
 const inY = computed(() => (swapped.value ? props.box.y + props.box.h - 58 : props.box.y + 58))
 const outY = computed(() => (swapped.value ? props.box.y + 58 : props.box.y + props.box.h - 58))
-const inXs = computed(() => [0, 1, 2, 3].map((i) => terminalX(props.box.x, w.value, i, 4)))
-const outXs = computed(() => [0, 1].map((i) => terminalX(props.box.x, w.value, i, 2)))
-const screwR = computed(() => Math.min(30, (props.box.w / 4) * 0.4))
+const screwR = computed(() => Math.min(30, (props.box.w / roles.value.input.length) * 0.4))
 const handleY = computed(() => props.box.y + props.box.h / 2)
 const r = computed(() => Math.min(80, props.box.w / 5))
 const ANGLE = { A: -50, off: 0, B: 50 } as const
@@ -110,6 +142,18 @@ const atsName = computed(() =>
       v-bind="print?.atsCover"
       pointer-events="none"
     />
+    <text
+      v-for="c in captions"
+      :key="c.key"
+      :x="c.x"
+      :y="c.y"
+      text-anchor="middle"
+      class="line-caption"
+      v-bind="print?.pinLabel"
+      pointer-events="none"
+    >
+      {{ c.text }}
+    </text>
     <text
       v-for="g in groups"
       :key="g.text"
@@ -232,6 +276,12 @@ const atsName = computed(() =>
 }
 .pos {
   font-size: 34px;
+}
+.line-caption {
+  font-size: 24px;
+  font-weight: 600;
+  fill: var(--schematic-muted);
+  user-select: none;
 }
 .handle {
   fill: #c62828;

@@ -1,5 +1,13 @@
 /** Limits mirroring the backend PanelContentValidator and entity constants (the backend is the source of truth). */
-import type { BusbarType, DeviceStyle, WireColour, WireCrossSection } from './panelContent'
+import type {
+  AccessoryPhases,
+  AccessoryType,
+  BusbarType,
+  DeviceStyle,
+  Phases,
+  WireColour,
+  WireCrossSection,
+} from './panelContent'
 
 export const MAX_INPUT_CABLES = 20
 export const MAX_OUTPUT_CABLES = 100
@@ -20,8 +28,18 @@ export const MAX_ROW_BLOCKS = 60
 export const MAX_ROW_BLOCK_TERMINALS = 60
 export const MAX_RAIL_BLOCK_TERMINALS = 12
 export const ATS_MIN_WIDTH = 2
+/** Inputs / outputs of a 1-phase ATS (the first ones of a 3-phase ATS); see `atsInputCount`. */
 export const ATS_INPUTS = 4
 export const ATS_OUTPUTS = 2
+export const ATS_PHASES: readonly Phases[] = [1, 3]
+/** Inputs of an ATS: 4 (1 phase) or 8 (3 phases). */
+export function atsInputCount(phases: Phases): number {
+  return phases === 3 ? 8 : ATS_INPUTS
+}
+/** Outputs of an ATS: 2 (1 phase) or 4 (3 phases). */
+export function atsOutputCount(phases: Phases): number {
+  return phases === 3 ? 4 : ATS_OUTPUTS
+}
 export const MAX_LABEL_LENGTH = 16
 export const MAX_MARKING_LENGTH = 6
 export const MAX_DESCRIPTION_LENGTH = 255
@@ -31,10 +49,17 @@ export const MAX_CABLE_LABEL_LENGTH = 16
 export const MAX_BUSBARS_PER_RAIL = 30
 export const MIN_BUSBAR_COUNT = 2
 export const MAX_BUSBAR_COUNT = 60
-export const BUSBAR_TYPES: readonly BusbarType[] = ['L', 'LN']
-/** Feeds of a busbar: L has one (L), LN two (L, N). */
-export function busbarFeedCount(type: BusbarType): number {
-  return type === 'LN' ? 2 : 1
+export const BUSBAR_TYPES: readonly BusbarType[] = ['L', 'LN', 'L3', 'L3N']
+/** Feed roles (`feedIndex`: 0 = L/L1, 1 = N, 2 = L2, 3 = L3) of each busbar type, in drawing order (left to right). */
+export const BUSBAR_FEEDS: Readonly<Record<BusbarType, readonly number[]>> = {
+  L: [0],
+  LN: [0, 1],
+  L3: [0, 2, 3],
+  L3N: [0, 2, 3, 1],
+}
+/** Whether the busbar type is one of the three-phase ones. */
+export function isThreePhaseBusbar(type: BusbarType): boolean {
+  return type === 'L3' || type === 'L3N'
 }
 
 export const MAX_VOLTAGE = 99999.9
@@ -53,8 +78,25 @@ export const DEFAULT_FREQUENCY = 50
 export const DEFAULT_CABLE_CROSS_SECTION = 4
 export const DEFAULT_RAIL_SPACING_MM = 150
 
-export const DEVICE_STYLES: readonly DeviceStyle[] = ['breaker', 'rcd', 'voltageRelay']
-export const WIRE_COLOURS: readonly WireColour[] = ['black', 'brown', 'red', 'blue', 'green-yellow']
+export const DEVICE_STYLES: readonly DeviceStyle[] = [
+  'breaker',
+  'rcd',
+  'voltageRelay',
+  'rcbo',
+  'switch',
+  'contactor',
+  'impulseRelay',
+]
+export const ACCESSORY_TYPES: readonly AccessoryType[] = ['spd', 'socket', 'lamp']
+export const ACCESSORY_PHASES: readonly AccessoryPhases[] = [1, 3]
+export const WIRE_COLOURS: readonly WireColour[] = [
+  'black',
+  'brown',
+  'red',
+  'blue',
+  'grey',
+  'green-yellow',
+]
 /** Terminal-block colours: grey (`null`) or a wire colour. */
 export const BLOCK_COLOURS: readonly (WireColour | null)[] = [null, ...WIRE_COLOURS]
 export const WIRE_CROSS_SECTIONS: readonly WireCrossSection[] = ['1', '1.5', '2.5', '4', '6']
@@ -72,6 +114,14 @@ export function codePointLength(text: string): number {
 
 export function maxPolesForWidth(widthModules: number): number {
   return Math.max(1, Math.min(widthModules, MAX_RAIL_WIDTH) * MAX_POLES_PER_MODULE)
+}
+/** Most poles of a coil device of `widthModules`: the coil takes one slot on each edge. */
+export function maxCoilPolesForWidth(widthModules: number): number {
+  return Math.max(1, maxPolesForWidth(widthModules) - 1)
+}
+/** Pole count of a coil device within `1..maxCoilPolesForWidth` (the one coil density rule). */
+export function coilPolesFit(poleCount: number, widthModules: number): boolean {
+  return poleCount >= 1 && poleCount <= maxCoilPolesForWidth(widthModules)
 }
 export function minWidthForPoles(poleCount: number): number {
   return Math.max(1, Math.ceil(poleCount / MAX_POLES_PER_MODULE))

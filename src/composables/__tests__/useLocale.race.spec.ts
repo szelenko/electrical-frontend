@@ -1,18 +1,15 @@
 /** Rapid language changes while signed in, and the switcher while the session is being checked. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount, DOMWrapper } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { i18n, LOCALE_STORAGE_KEY } from '@/i18n'
 import { vuetify } from '@/plugins/vuetify'
 import { useAuthStore } from '@/stores/auth'
 import { jsonResponse, ME } from '@/test/http'
+import { localeNotSaved } from '../localeNotice'
 import { useLocale } from '../useLocale'
 import { choose, selectDisabled, selectIn } from '@/test/vuetifySelect'
-import { shown } from '@/test/a11y'
-
-/** The snackbar is teleported to the body. */
-const body = () => new DOMWrapper(document.body)
 
 interface Pending {
   locale: string
@@ -45,9 +42,10 @@ beforeEach(() => {
   localStorage.clear()
   setActivePinia(createPinia())
   useAuthStore().status = 'authenticated'
+  localeNotSaved.value = false
 })
 afterEach(() => {
-  document.body.innerHTML = '' // teleported snackbars of earlier tests
+  document.body.innerHTML = ''
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   localStorage.clear()
@@ -109,7 +107,8 @@ describe('LanguageSwitcher with quick changes', () => {
     useAuthStore().status = 'authenticated'
     return mount(LanguageSwitcher, { global: { plugins: [pinia, vuetify] } })
   }
-  const notice = () => shown(body(), '[data-testid=locale-not-saved]')
+  // App.vue renders the notice from this flag (see App.header.spec.ts)
+  const notice = () => ({ exists: () => localeNotSaved.value })
 
   it('a stale failure neither sets the notice nor hides the newer success', async () => {
     const pending = controlledFetch()
@@ -139,28 +138,6 @@ describe('LanguageSwitcher with quick changes', () => {
     pending[1]!.respond(false)
     await tick()
     expect(notice().exists()).toBe(true)
-  })
-
-  it('the dismiss button hides the notice', async () => {
-    const pending = controlledFetch()
-    const w = mountIt()
-    await choose(selectIn(w), 'en')
-    await tick()
-    pending[0]!.respond(false)
-    await tick()
-    expect(notice().exists()).toBe(true)
-    await notice().get('button').trigger('click')
-    expect(notice().exists()).toBe(false)
-  })
-
-  it('the dismiss button is labelled in the current language', async () => {
-    const pending = controlledFetch()
-    const w = mountIt()
-    await choose(selectIn(w), 'en')
-    await tick()
-    pending[0]!.respond(false)
-    await tick()
-    expect(notice().get('button').attributes('aria-label')).toBe('Close')
   })
 })
 

@@ -1,16 +1,22 @@
 /** Placement of elements and terminal blocks on a rail: snapping, fit, overlap, width rules. */
 import type { Layout } from './geometry'
 import { ELEMENT_H, MODULE, ROW_BLOCK_H } from './geometry'
+import { busbarCovering } from './busbars'
+import { hasCoil } from './deviceStyles'
 import {
   ATS_MIN_WIDTH,
   MAX_RAIL_WIDTH,
   MIN_RAIL_WIDTH,
+  coilPolesFit,
+  maxCoilPolesForWidth,
   maxPolesForWidth,
   minWidthForPoles,
 } from './limits'
 import {
   ROW_IDS,
   rowBlocks,
+  type DeviceElement,
+  type DeviceStyle,
   type PanelContent,
   type PanelElement,
   type Rail,
@@ -20,6 +26,7 @@ import {
 
 export type PlacementError =
   | 'invalidSize'
+  | 'tooNarrowForCoil'
   | 'negativeOffset'
   | 'outOfRail'
   | 'overlap'
@@ -106,21 +113,50 @@ export function railAtY(layout: Layout, yU: number): number | null {
   return null
 }
 
-/** New width of an element (E13): a device not below ceil(poles/4), an ATS not below 2; must fit. */
+/** New width of an element (E13): a device not below ceil(poles/4) (coil: ceil((poles+1)/4)), an ATS not below 2, an accessory at least 1; must fit. */
 export function checkElementWidth(
   rail: Rail,
   railWidth: number,
   element: PanelElement,
   width: number,
   poleCount = element.kind === 'device' ? element.poles.length : 0,
+  coil = element.kind === 'device' && hasCoil(element.style),
 ): PlacementError | null {
   if (!Number.isInteger(width) || width < 1) return 'invalidSize'
-  if (element.kind === 'ats') {
-    if (width < ATS_MIN_WIDTH) return 'tooNarrowForAts'
-  } else if (poleCount > maxPolesForWidth(width) || width < minWidthForPoles(poleCount)) {
-    return 'tooNarrowForPoles'
+  switch (element.kind) {
+    case 'ats':
+      if (width < ATS_MIN_WIDTH) return 'tooNarrowForAts'
+      break
+    case 'device':
+      if (coil) {
+        // the coil takes one slot on each edge
+        if (poleCount > maxCoilPolesForWidth(width)) return 'tooNarrowForCoil'
+      } else if (poleCount > maxPolesForWidth(width) || width < minWidthForPoles(poleCount)) {
+        return 'tooNarrowForPoles'
+      }
+      break
+    case 'accessory':
+      break
+    default: {
+      const unreachable: never = element
+      return unreachable
+    }
   }
   return checkPlacement(rail, railWidth, element.id, element.offsetModules, width)
+}
+
+/**
+ * Why a device cannot change to `style`: a coil style needs `poles + 1 ≤ 4 × width` and a free
+ * spot outside every busbar (a busbar covers no device with a coil). Other changes are always allowed.
+ */
+export function styleChangeProblem(
+  rail: Rail,
+  element: DeviceElement,
+  style: DeviceStyle,
+): 'tooNarrowForCoil' | 'coilUnderBusbar' | null {
+  if (!hasCoil(style) || hasCoil(element.style)) return null
+  if (!coilPolesFit(element.poles.length, element.widthModules)) return 'tooNarrowForCoil'
+  return busbarCovering(rail, element.id) ? 'coilUnderBusbar' : null
 }
 
 // ---- terminal row ----

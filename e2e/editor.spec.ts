@@ -95,7 +95,7 @@ test('edits the schematic: add rail, undo, draw a wire, save', async ({ page }) 
   await expect(page.getByTestId('element')).toHaveCount(1)
   await expect(page.getByText('Усі зміни збережено')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Додати рейку' }).click()
+  await page.getByTestId('add-rail').click()
   await expect(page.getByTestId('rail')).toHaveCount(2)
   await expect(page.getByText('● Є незбережені зміни')).toBeVisible()
   await page.getByRole('button', { name: /^Скасувати: / }).click()

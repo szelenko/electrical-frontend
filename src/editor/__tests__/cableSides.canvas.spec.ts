@@ -19,6 +19,7 @@ import {
   addAuto,
 } from '@/domain/__tests__/helpers'
 import CableRow from '../CableRow.vue'
+import { resetViewport, setViewport } from '@/test/viewport'
 import { mountEditor, pointer, stubLayout } from './harness'
 import { t } from '@/i18n'
 import { choose, selectDisabled, selectsIn, selectValue } from '@/test/vuetifySelect'
@@ -468,20 +469,16 @@ describe('panel properties: cable side selects', () => {
   })
 })
 
-describe('toolbar: new cables have two wires, brown and blue', () => {
-  const click = async (w: Wrapper, text: string) => {
-    await w
-      .findAll('button')
-      .find((b) => b.text() === text)!
-      .trigger('click')
-  }
+describe('header: new cables have two wires, brown and blue', () => {
+  beforeEach(() => setViewport(1400))
+  afterEach(() => resetViewport())
 
   it.each([
-    ['Додати вхідний кабель', 'inputCables'],
-    ['Додати вихідний кабель', 'outputCables'],
-  ] as const)('"%s" adds a cable with the wires brown and blue', async (label, key) => {
-    const { wrapper, store } = await mountEditor(base, { toolbar: true })
-    await click(wrapper, label)
+    ['add-input-cable', 'inputCables'],
+    ['add-output-cable', 'outputCables'],
+  ] as const)('"%s" adds a cable with the wires brown and blue', async (testid, key) => {
+    const { wrapper, store } = await mountEditor(base, { header: true })
+    await wrapper.get(`[data-testid=${testid}]`).trigger('click')
     const cables = store.content![key]
     const added = cables[cables.length - 1]!
     expect(added.wires.map((w) => w.colour)).toEqual(['brown', 'blue'])

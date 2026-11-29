@@ -18,7 +18,7 @@ import {
 } from '@/domain/__tests__/helpers'
 import { newDevice } from '@/domain/deviceStyles'
 import { deviceShapes } from '../shapes/registry'
-import { mountEditor, pointer, stubLayout } from './harness'
+import { addCard, addElement, mountEditor, openAddDialog, pointer, stubLayout } from './harness'
 import { t } from '@/i18n'
 import { choose, selectDisabled, selectIn, selectValue } from '@/test/vuetifySelect'
 
@@ -353,26 +353,22 @@ describe('click, drag and Ctrl+drag on the toggle zone', () => {
   })
 })
 
-describe('toolbar defaults per button', () => {
-  const click = (w: Wrapper, name: string) =>
-    w
-      .findAll('button')
-      .find((b) => b.text() === name)!
-      .trigger('click')
+describe('add-element dialog defaults per card', () => {
   const added = (c: PanelContent | null, known: number[]) =>
     c!.rails[0]!.elements.find((e) => !known.map(id).includes(e.id))!
+  const disabled = (kind: string) => addCard(kind)!.getAttribute('aria-disabled') === 'true'
 
   it.each([
-    ['Додати автомат', 'breaker', 1, [false], 'Додати автомат'],
-    ['Додати ПЗВ', 'rcd', 2, [false, false], 'Додати ПЗВ'],
-    ['Додати реле напруги', 'voltageRelay', 2, [false, true], 'Додати реле напруги'],
+    ['breaker', 'breaker', 1, [false], 'Додати автомат'],
+    ['rcd', 'rcd', 2, [false, false], 'Додати ПЗВ'],
+    ['voltage-relay', 'voltageRelay', 2, [false, true], 'Додати реле напруги'],
   ] as [string, DeviceStyle, number, boolean[], string][])(
-    '%s adds a %s of %i modules with transit flags %j, switched on and selected',
-    async (button, style, width, transit, label) => {
-      const { wrapper, store } = await mountEditor(content({ rails: [rail(10, 24, 150)] }), {
-        toolbar: true,
+    'the %s card adds a %s of %i modules with transit flags %j, switched on and selected',
+    async (card, style, width, transit, label) => {
+      const { store } = await mountEditor(content({ rails: [rail(10, 24, 150)] }), {
+        header: true,
       })
-      await click(wrapper, button)
+      await addElement(card)
       const e = store.content!.rails[0]!.elements[0]!
       expect(e).toMatchObject({
         kind: 'device',
@@ -390,11 +386,9 @@ describe('toolbar defaults per button', () => {
     },
   )
 
-  it('"Додати АВР" adds an ATS with style null', async () => {
-    const { wrapper, store } = await mountEditor(content({ rails: [rail(10, 24, 150)] }), {
-      toolbar: true,
-    })
-    await click(wrapper, 'Додати АВР')
+  it('the ATS card adds an ATS with style null', async () => {
+    const { store } = await mountEditor(content({ rails: [rail(10, 24, 150)] }), { header: true })
+    await addElement('ats')
     expect(store.content!.rails[0]!.elements[0]).toMatchObject({
       kind: 'ats',
       style: null,
@@ -404,8 +398,8 @@ describe('toolbar defaults per button', () => {
   })
 
   it('a new breaker takes the first free module (the gap at 1)', async () => {
-    const { wrapper, store } = await mountEditor(base, { toolbar: true })
-    await click(wrapper, 'Додати автомат')
+    const { store } = await mountEditor(base, { header: true })
+    await addElement('breaker')
     expect(added(store.content, [20, 21, 22, 23]).offsetModules).toBe(1)
   })
 
@@ -413,31 +407,33 @@ describe('toolbar defaults per button', () => {
     const tight = content({
       rails: [rail(10, 3, 150, [newDevice('rcd', id(21), 0)])],
     })
-    const { wrapper } = await mountEditor(tight, { toolbar: true })
-    const btn = (n: string) => wrapper.findAll('button').find((b) => b.text() === n)!
-    expect(btn('Додати автомат').attributes('disabled')).toBeUndefined()
-    expect(btn('Додати ПЗВ').attributes('disabled')).toBeDefined()
-    expect(btn('Додати ПЗВ').attributes('title')).toBe('На рейці немає вільного місця')
-    expect(btn('Додати реле напруги').attributes('disabled')).toBeDefined()
-    expect(btn('Додати АВР').attributes('disabled')).toBeDefined()
+    const { store } = await mountEditor(tight, { header: true })
+    await openAddDialog()
+    expect(disabled('breaker')).toBe(false)
+    for (const kind of ['rcd', 'voltage-relay', 'ats']) expect(disabled(kind)).toBe(true)
+    expect(addCard('rcd')!.getAttribute('title')).toBe('На рейці немає вільного місця')
+    addCard('rcd')!.click()
+    await nextTick()
+    expect(store.content!.rails[0]!.elements).toHaveLength(1)
   })
 
-  it('all four buttons are disabled without a rail', async () => {
-    const { wrapper } = await mountEditor(content(), { toolbar: true })
-    for (const n of ['Додати автомат', 'Додати ПЗВ', 'Додати реле напруги', 'Додати АВР']) {
-      expect(
-        wrapper
-          .findAll('button')
-          .find((b) => b.text() === n)!
-          .attributes('disabled'),
-      ).toBeDefined()
+  it('all device cards are disabled without a rail and clicking them adds nothing', async () => {
+    const { store } = await mountEditor(content(), { header: true })
+    await openAddDialog()
+    for (const kind of ['breaker', 'rcd', 'voltage-relay', 'ats']) {
+      expect(disabled(kind)).toBe(true)
+      expect(addCard(kind)!.getAttribute('title')).toBe(t('editor.reason.addRailFirst'))
+      addCard(kind)!.click()
     }
+    await nextTick()
+    expect(store.content!.rails).toHaveLength(0)
+    expect(store.canUndo).toBe(false)
   })
 
   it('a block on the same rail does not break the offset search', async () => {
     const c = content({ rails: [rail(10, 24, 150, [], [block(40, 0, 1, 2)])] })
-    const { wrapper, store } = await mountEditor(c, { toolbar: true })
-    await click(wrapper, 'Додати ПЗВ')
+    const { store } = await mountEditor(c, { header: true })
+    await addElement('rcd')
     expect(store.content!.rails[0]!.elements[0]!.offsetModules).toBe(1)
   })
 })
@@ -451,13 +447,17 @@ describe('style select in the properties panel', () => {
   }
   const select = (w: Wrapper) => selectIn(w.get('section[aria-label="Властивості апарата"]'))
 
-  it('lists the three styles with their titles and shows the current one', async () => {
+  it('lists the seven styles with their titles and shows the current one', async () => {
     const { wrapper } = await open(21)
     const s = select(wrapper)
     expect((s.props('items') as { title: string }[]).map((i) => i.title)).toEqual([
       'Автомат',
       'ПЗВ',
       'Реле напруги',
+      'АВДТ',
+      'Рубильник',
+      'Контактор',
+      'Імпульсне реле',
     ])
     expect(selectValue(s)).toBe('rcd')
   })

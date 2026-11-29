@@ -398,12 +398,12 @@ export interface components {
     BusbarDto: {
       id: string
       /** @enum {string} */
-      type: 'L' | 'LN'
+      type: 'L' | 'LN' | 'L3' | 'L3N'
       /**
        * @description null = grey
        * @enum {string|null}
        */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow' | null
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow' | null
       firstElementId: string
       /** @description number of covered devices, 2 to 60 */
       count: number
@@ -411,12 +411,12 @@ export interface components {
     'BusbarDto.jsonld_noid': {
       id: string
       /** @enum {string} */
-      type: 'L' | 'LN'
+      type: 'L' | 'LN' | 'L3' | 'L3N'
       /**
        * @description null = grey
        * @enum {string|null}
        */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow' | null
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow' | null
       firstElementId: string
       /** @description number of covered devices, 2 to 60 */
       count: number
@@ -424,12 +424,12 @@ export interface components {
     BusbarDto_noid: {
       id: string
       /** @enum {string} */
-      type: 'L' | 'LN'
+      type: 'L' | 'LN' | 'L3' | 'L3N'
       /**
        * @description null = grey
        * @enum {string|null}
        */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow' | null
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow' | null
       firstElementId: string
       /** @description number of covered devices, 2 to 60 */
       count: number
@@ -437,21 +437,21 @@ export interface components {
     CableWireDto: {
       id: string
       /** @enum {string} */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow'
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow'
     }
     'CableWireDto.jsonld_noid': {
       id: string
       /** @enum {string} */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow'
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow'
     }
     CableWireDto_noid: {
       id: string
       /** @enum {string} */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow'
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow'
     }
     ElementDto: {
       /** @enum {string} */
-      kind: 'device' | 'ats'
+      kind: 'device' | 'ats' | 'accessory'
       id: string
       offsetModules: number
       widthModules: number
@@ -466,11 +466,16 @@ export interface components {
       /** @enum {string|null} */
       state: 'A' | 'B' | 'off' | null
       /** @enum {string|null} */
-      style: 'breaker' | 'rcd' | 'voltageRelay' | null
+      style:
+        'breaker' | 'rcd' | 'voltageRelay' | 'rcbo' | 'switch' | 'contactor' | 'impulseRelay' | null
+      /** @enum {string|null} */
+      accessoryType: 'spd' | 'socket' | 'lamp' | null
+      /** @enum {number|null} */
+      phases: 1 | 3 | null
     }
     'ElementDto.jsonld_noid': {
       /** @enum {string} */
-      kind: 'device' | 'ats'
+      kind: 'device' | 'ats' | 'accessory'
       id: string
       offsetModules: number
       widthModules: number
@@ -485,11 +490,16 @@ export interface components {
       /** @enum {string|null} */
       state: 'A' | 'B' | 'off' | null
       /** @enum {string|null} */
-      style: 'breaker' | 'rcd' | 'voltageRelay' | null
+      style:
+        'breaker' | 'rcd' | 'voltageRelay' | 'rcbo' | 'switch' | 'contactor' | 'impulseRelay' | null
+      /** @enum {string|null} */
+      accessoryType: 'spd' | 'socket' | 'lamp' | null
+      /** @enum {number|null} */
+      phases: 1 | 3 | null
     }
     ElementDto_noid: {
       /** @enum {string} */
-      kind: 'device' | 'ats'
+      kind: 'device' | 'ats' | 'accessory'
       id: string
       offsetModules: number
       widthModules: number
@@ -504,7 +514,12 @@ export interface components {
       /** @enum {string|null} */
       state: 'A' | 'B' | 'off' | null
       /** @enum {string|null} */
-      style: 'breaker' | 'rcd' | 'voltageRelay' | null
+      style:
+        'breaker' | 'rcd' | 'voltageRelay' | 'rcbo' | 'switch' | 'contactor' | 'impulseRelay' | null
+      /** @enum {string|null} */
+      accessoryType: 'spd' | 'socket' | 'lamp' | null
+      /** @enum {number|null} */
+      phases: 1 | 3 | null
     }
     EndpointDto: {
       /** @enum {string} */
@@ -512,7 +527,7 @@ export interface components {
       elementId?: string | null
       poleIndex?: number | null
       /** @enum {string|null} */
-      side?: 'input' | 'output' | null
+      side?: 'input' | 'output' | 'coil' | null
       terminalBlockId?: string | null
       terminalIndex?: number | null
       cableWireId?: string | null
@@ -527,7 +542,7 @@ export interface components {
       elementId?: string | null
       poleIndex?: number | null
       /** @enum {string|null} */
-      side?: 'input' | 'output' | null
+      side?: 'input' | 'output' | 'coil' | null
       terminalBlockId?: string | null
       terminalIndex?: number | null
       cableWireId?: string | null
@@ -542,7 +557,7 @@ export interface components {
       elementId?: string | null
       poleIndex?: number | null
       /** @enum {string|null} */
-      side?: 'input' | 'output' | null
+      side?: 'input' | 'output' | 'coil' | null
       terminalBlockId?: string | null
       terminalIndex?: number | null
       cableWireId?: string | null
@@ -994,7 +1009,7 @@ export interface components {
        * @description null = grey
        * @enum {string|null}
        */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow' | null
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow' | null
       /** @description at most 16 characters */
       label: string
     }
@@ -1007,7 +1022,7 @@ export interface components {
        * @description null = grey
        * @enum {string|null}
        */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow' | null
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow' | null
       /** @description at most 16 characters */
       label: string
     }
@@ -1020,7 +1035,7 @@ export interface components {
        * @description null = grey
        * @enum {string|null}
        */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow' | null
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow' | null
       /** @description at most 16 characters */
       label: string
     }
@@ -1035,7 +1050,7 @@ export interface components {
     WireDto: {
       id: string
       /** @enum {string} */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow'
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow'
       /** @enum {string} */
       crossSection: '1' | '1.5' | '2.5' | '4' | '6'
       start: components['schemas']['EndpointDto']
@@ -1046,7 +1061,7 @@ export interface components {
     'WireDto.jsonld_noid': {
       id: string
       /** @enum {string} */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow'
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow'
       /** @enum {string} */
       crossSection: '1' | '1.5' | '2.5' | '4' | '6'
       start: components['schemas']['EndpointDto.jsonld_noid']
@@ -1057,7 +1072,7 @@ export interface components {
     WireDto_noid: {
       id: string
       /** @enum {string} */
-      colour: 'black' | 'brown' | 'red' | 'blue' | 'green-yellow'
+      colour: 'black' | 'brown' | 'red' | 'blue' | 'grey' | 'green-yellow'
       /** @enum {string} */
       crossSection: '1' | '1.5' | '2.5' | '4' | '6'
       start: components['schemas']['EndpointDto_noid']

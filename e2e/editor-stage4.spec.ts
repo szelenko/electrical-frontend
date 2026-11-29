@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  addElement,
   cableEnd,
   element,
   id,
@@ -36,7 +37,6 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await page.mouse.move(to.x, to.y, { steps: 6 })
   await page.mouse.up()
 }
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const noShort = (page: Page) => page.getByText('КЗ не виявлено.')
 const oneShort = (page: Page) => page.getByRole('heading', { name: 'Короткі замикання: 1' })
 
@@ -62,17 +62,18 @@ const atsElement = {
   label: '',
   marking: '',
   sidesSwapped: false,
+  phases: 1,
 }
 
-test('adds every device style from the toolbar', async ({ page }) => {
+test('adds every device style from the add-element dialog', async ({ page }) => {
   await open(page)
   await page
     .getByTestId('rail')
     .first()
     .click({ position: { x: 20, y: 5 } })
-  await button(page, 'Додати автомат').click()
-  await button(page, 'Додати ПЗВ').click()
-  await button(page, 'Додати реле напруги').click()
+  await addElement(page, 'breaker')
+  await addElement(page, 'rcd')
+  await addElement(page, 'voltage-relay')
   for (const style of ['breaker', 'rcd', 'voltageRelay']) {
     await expect(
       page.locator(`[data-testid="element"][data-element-style="${style}"]`),

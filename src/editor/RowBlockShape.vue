@@ -27,7 +27,7 @@ const midY = computed(() => props.box.y + props.box.h / 2)
 const title = computed(() => {
   const params = {
     count: props.block.terminalCount,
-    colour: props.block.colour ? colourName(props.block.colour, t) : t('domain.colour.grey'),
+    colour: props.block.colour ? colourName(props.block.colour, t) : t('domain.colour.default'),
   }
   return props.block.label
     ? t('editor.shape.rowBlockLabelled', { ...params, label: props.block.label })

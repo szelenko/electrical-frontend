@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  addElement,
   element,
   id,
   mockApi,
@@ -53,7 +54,7 @@ test('adds an ATS, wires two sources through it and switches the state to clear 
     .getByTestId('rail')
     .first()
     .click({ position: { x: 20, y: 5 } })
-  await button(page, 'Додати АВР').click()
+  await addElement(page, 'ats')
   const ats = page.locator('[data-testid="element"][data-element-kind="ats"]')
   await expect(ats).toHaveCount(1)
   await expect(page.getByTestId('ats-state')).toHaveAttribute('data-state', 'A')
@@ -94,7 +95,7 @@ test('a terminal-row block takes wires on its top and bottom and saves the conta
   page,
 }) => {
   const s = await open(page, panelContent({ rails: [rail(10, [element(20, 4, 2, 2)])] }))
-  await page.getByTestId('add-row-block-top').click()
+  await addElement(page, 'row-block-top')
   const row = page.locator('[data-testid="block"][data-block-zone="row"]')
   await expect(row).toHaveCount(1)
   const rowId = await itemId(row)
@@ -139,7 +140,7 @@ test('a coloured rail block gives its colour to a wire started on it', async ({ 
     .getByTestId('rail')
     .first()
     .click({ position: { x: 20, y: 5 } })
-  await button(page, 'Додати клемний блок').click()
+  await addElement(page, 'block')
   const blockEl = page.locator('[data-testid="block"][data-block-zone="rail"]')
   await expect(blockEl).toHaveCount(1)
   const blockId = await itemId(blockEl)

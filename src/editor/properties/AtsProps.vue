@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { updateElement } from '@/domain/commands'
-import { ATS_MIN_WIDTH, MAX_LABEL_LENGTH, MAX_MARKING_LENGTH } from '@/domain/limits'
-import { atsStateName, type AtsState } from '@/domain/panelContent'
+import { ATS_MIN_WIDTH, ATS_PHASES, MAX_LABEL_LENGTH, MAX_MARKING_LENGTH } from '@/domain/limits'
+import { atsStateName, type AtsState, type Phases } from '@/domain/panelContent'
 import { t } from '@/i18n'
 import CommitField from './CommitField.vue'
 import SelectField from './SelectField.vue'
@@ -16,6 +16,9 @@ const found = computed(() => {
 })
 const states: readonly AtsState[] = ['A', 'B', 'off']
 const stateItems = computed(() => states.map((s) => ({ title: atsStateName(s, t), value: s })))
+const phaseItems = computed(() =>
+  ATS_PHASES.map((n) => ({ title: t('props.phaseOption', { n: String(n) }), value: n })),
+)
 </script>
 
 <template>
@@ -59,6 +62,15 @@ const stateItems = computed(() => states.map((s) => ({ title: atsStateName(s, t)
         (v) => ctx.run(updateElement(id, { state: v }), 'editor.history.changeAtsState')
       "
     />
+    <SelectField
+      :label="t('props.phases')"
+      :model-value="found.element.phases"
+      :items="phaseItems"
+      :disabled="store.readOnly"
+      @update:model-value="
+        (phases: Phases) => ctx.run(updateElement(id, { phases }), 'editor.history.changeAtsPhases')
+      "
+    />
     <v-checkbox
       :label="t('props.ats.swapped')"
       :model-value="found.element.sidesSwapped"
@@ -69,7 +81,9 @@ const stateItems = computed(() => states.map((s) => ({ title: atsStateName(s, t)
         (v) => ctx.run(updateElement(id, { sidesSwapped: !!v }), 'editor.history.swapAtsSides')
       "
     />
-    <p class="hint text-caption text-medium-emphasis">{{ t('props.ats.hint') }}</p>
+    <p class="hint text-caption text-medium-emphasis">
+      {{ t(found.element.phases === 3 ? 'props.ats.hint3' : 'props.ats.hint') }}
+    </p>
     <v-btn
       type="button"
       size="small"

@@ -13,8 +13,10 @@ export interface Zone {
 
 const state = (on: boolean, t: Translate) => (on ? t('domain.element.on') : t('domain.element.off'))
 
-export function toggleZone(element: PanelElement, box: ElementBox, t: Translate): Zone {
+/** The click zone of an element; an accessory has no on/off state and so no zone. */
+export function toggleZone(element: PanelElement, box: ElementBox, t: Translate): Zone | null {
   const cx = box.x + box.w / 2
+  if (element.kind === 'accessory') return null
   if (element.kind === 'ats') {
     const r = Math.min(80, box.w / 5)
     const cy = box.y + box.h / 2
@@ -38,6 +40,46 @@ export function toggleZone(element: PanelElement, box: ElementBox, t: Translate)
         label: t('editor.toggle.rcd', { state: now }),
       }
     }
+    case 'rcbo': {
+      const slotW = Math.min(box.w * 0.28, 70)
+      return {
+        x: box.x + box.w * 0.3 - slotW / 2 - 10,
+        y: box.y + 260,
+        width: slotW + 20,
+        height: 260,
+        label: t('editor.toggle.rcbo', { state: now }),
+      }
+    }
+    case 'switch': {
+      const slotW = Math.min(box.w * 0.6, 220)
+      return {
+        x: cx - slotW / 2 - 10,
+        y: box.y + 290,
+        width: slotW + 20,
+        height: 320,
+        label: t('editor.toggle.switch', { state: now }),
+      }
+    }
+    case 'contactor': {
+      const winW = Math.min(box.w * 0.6, 110)
+      return {
+        x: cx - winW / 2 - 10,
+        y: box.y + 270,
+        width: winW + 20,
+        height: 110,
+        label: t('editor.toggle.contactor', { state: now }),
+      }
+    }
+    case 'impulseRelay': {
+      const r = Math.min(box.w * 0.28, 44)
+      return {
+        x: cx - r - 10,
+        y: box.y + 360 - r - 10,
+        width: 2 * r + 20,
+        height: 2 * r + 20,
+        label: t('editor.toggle.impulseRelay', { state: now }),
+      }
+    }
     case 'voltageRelay':
       return {
         x: box.x + 24,
@@ -46,6 +88,7 @@ export function toggleZone(element: PanelElement, box: ElementBox, t: Translate)
         height: 230,
         label: t('editor.toggle.voltageRelay', { state: now }),
       }
+    case 'breaker':
     default: {
       const slotW = Math.min(box.w * 0.45, 90)
       return {

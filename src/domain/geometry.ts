@@ -6,19 +6,24 @@ import {
   ROW_IDS,
   rowBlocks,
   type Bend,
+  type BusbarType,
   type CableSide,
   type CableWire,
   type OutputLoad,
   type ContactSide,
   type Endpoint,
   type PanelContent,
+  type PanelElement,
   type PanelWire,
+  type PoleSide,
   type RowId,
   type WireColour,
   type WireCrossSection,
 } from './panelContent'
-import { busbarCover, railItems } from './busbars'
-import { ATS_INPUTS, ATS_OUTPUTS, busbarFeedCount } from './limits'
+import { busbarCover, busbarPhaseAssignment, feedLabel, railItems } from './busbars'
+import { accessoryTerminals, hasCoil, type AccessoryTerminals } from './deviceStyles'
+import { atsRoles } from './ats'
+import { atsInputCount, atsOutputCount, BUSBAR_FEEDS } from './limits'
 
 export type Pt = Bend
 
@@ -41,8 +46,16 @@ export const VBLOCK_PITCH = 75
 export const VBLOCK_INSET = 25
 export const STUB = 100
 export const BUSBAR_H = 60
-/** x offsets of the busbar feeds (L, N) from the anchor's left edge. */
-export const BUSBAR_FEED_X = [30, 90] as const
+/**
+ * x offsets from the anchor's left edge of the busbar feeds, by type and feed role (0 = L/L1, 1 = N,
+ * 2 = L2, 3 = L3): `L` / `LN` 30 / 90; `L3` / `L3N` `30 + 50 * slot` in drawing order.
+ */
+export const BUSBAR_FEED_X: Readonly<Record<BusbarType, Readonly<Record<number, number>>>> = {
+  L: { 0: 30 },
+  LN: { 0: 30, 1: 90 },
+  L3: { 0: 30, 2: 80, 3: 130 },
+  L3N: { 0: 30, 2: 80, 3: 130, 1: 180 },
+}
 /** Side of the square icon of a cable box. */
 export const CABLE_ICON = 50
 /** Room kept free at each end of a cable box around the caption and the label. */
@@ -107,11 +120,15 @@ export interface ElementBox {
   y: number
   w: number
   h: number
-  kind: 'device' | 'ats'
-  /** Poles of a device; for an ATS the number of inputs (4), see `outputCount`. */
+  kind: 'device' | 'ats' | 'accessory'
+  /** Poles of a device; for an ATS the number of inputs (4 or 8), see `outputCount`; for an accessory the terminals on the input side. */
   poleCount: number
-  /** Number of output terminals (ATS 2, a device has `poleCount`). */
+  /** Number of output terminals (ATS 2 or 4, a device has `poleCount`, an accessory the terminals on its output side). */
   outputCount: number
+  /** A device with a coil: A1 / A2 take the last slot of the input / output edge. */
+  coil: boolean
+  /** Role indices per side in drawing order (an accessory, an ATS); null for a device. */
+  roles: AccessoryTerminals | null
   sidesSwapped: boolean
 }
 
@@ -135,7 +152,7 @@ export interface BusbarBox {
   id: string
   railId: string
   railIndex: number
-  type: 'L' | 'LN'
+  type: BusbarType
   colour: WireColour | null
   x: number
   y: number
@@ -143,8 +160,10 @@ export interface BusbarBox {
   h: number
   /** The anchor's input edge is the bottom one. */
   swapped: boolean
-  /** Feed points (index 0 = L, 1 = N) on the outer long edge. */
-  feeds: Pt[]
+  /** Feed points by role (0 = L/L1, 1 = N, 2 = L2, 3 = L3) on the outer long edge, in drawing order. */
+  feeds: Map<number, Pt>
+  /** `L3` / `L3N` only (empty otherwise): the phase text at every covered pole input, in covered order. */
+  poleLabels: { x: number; text: string }[]
   /** Direction a wire leaves a feed. */
   dir: 'up' | 'down'
   /** Covered items including the anchor, clamped to the items the rail has. */
@@ -413,6 +432,63 @@ export interface RailBodies {
   lastBottom: number | null
 }
 
+export function elementTerminalCounts(
+  e: PanelElement,
+): Pick<ElementBox, 'poleCount' | 'outputCount' | 'coil' | 'roles'> {
+  switch (e.kind) {
+    case 'ats':
+      return {
+        poleCount: atsInputCount(e.phases),
+        outputCount: atsOutputCount(e.phases),
+        coil: false,
+        roles: atsRoles(e.phases),
+      }
+    case 'device':
+      return {
+        poleCount: e.poles.length,
+        outputCount: e.poles.length,
+        coil: hasCoil(e.style),
+        roles: null,
+      }
+    case 'accessory': {
+      const roles = accessoryTerminals(e.accessoryType, e.phases)
+      return {
+        poleCount: roles.input.length,
+        outputCount: roles.output.length,
+        coil: false,
+        roles,
+      }
+    }
+    default: {
+      const unreachable: never = e
+      return unreachable
+    }
+  }
+}
+
+/** Phase text and x of each covered pole input of an `L3` / `L3N` busbar (labels drawn inside its body). */
+function busbarPoleLabels(
+  type: BusbarType,
+  cover: NonNullable<ReturnType<typeof busbarCover>>,
+  elements: ReadonlyMap<string, ElementBox>,
+): { x: number; text: string }[] {
+  const labels: { x: number; text: string }[] = []
+  for (const { device, feeds } of busbarPhaseAssignment(cover, type)) {
+    const box = elements.get(device.id)
+    if (!box) continue
+    feeds.forEach((feed, pole) => {
+      const spot = terminalSlot(box, 'input', pole)
+      if (spot) {
+        labels.push({
+          x: terminalX(box.x, box.w / MODULE, spot.slot, spot.slots),
+          text: feedLabel(feed),
+        })
+      }
+    })
+  }
+  return labels
+}
+
 export function buildRailBodies(
   content: PanelContent,
   railsLeft: number,
@@ -467,8 +543,7 @@ export function buildRailBodies(
         w: e.widthModules * MODULE,
         h: ELEMENT_H,
         kind: e.kind,
-        poleCount: e.kind === 'ats' ? ATS_INPUTS : e.poles.length,
-        outputCount: e.kind === 'ats' ? ATS_OUTPUTS : e.poles.length,
+        ...elementTerminalCounts(e),
         sidesSwapped: e.sidesSwapped,
       }
       elementBoxes.set(e, box)
@@ -513,7 +588,8 @@ export function buildRailBodies(
       const anchor = elements.get(busbar.firstElementId)
       const lastItem = cover?.items[cover.items.length - 1]
       if (!cover || !anchor || !lastItem || anchor.railIndex !== index) continue
-      const feedCount = busbarFeedCount(busbar.type)
+      const slots = BUSBAR_FEEDS[busbar.type] ?? []
+      const feedX = BUSBAR_FEED_X[busbar.type] ?? {}
       const edge = anchor.sidesSwapped ? anchor.y + anchor.h : anchor.y
       const outer = anchor.sidesSwapped ? edge + BUSBAR_H : edge - BUSBAR_H
       busbars.set(busbar.id, {
@@ -527,7 +603,10 @@ export function buildRailBodies(
         w: railsLeft + (lastItem.offset + lastItem.width) * MODULE - anchor.x,
         h: BUSBAR_H,
         swapped: anchor.sidesSwapped,
-        feeds: BUSBAR_FEED_X.slice(0, feedCount).map((dx) => ({ x: anchor.x + dx, y: outer })),
+        poleLabels: busbarPoleLabels(busbar.type, cover, elements),
+        feeds: new Map(
+          slots.map((role) => [role, { x: anchor.x + (feedX[role] as number), y: outer }]),
+        ),
         dir: anchor.sidesSwapped ? 'down' : 'up',
         coveredCount: cover.items.length,
       })
@@ -727,17 +806,85 @@ export function sideFitsBlock(box: BlockBox, side: ContactSide): boolean {
     : side === 'left' || side === 'right'
 }
 
+/** Where a pole endpoint sits on its element: slot `slot` of `slots` on the top or bottom edge; null when the terminal does not exist. */
+export interface TerminalSlot {
+  slot: number
+  slots: number
+  top: boolean
+}
+
+/**
+ * Slot of terminal `index` on `side` of an element box: a device pole `i` takes slot `i` (`n` = poles,
+ * +1 with a coil, whose A1/A2 take the last slot of the input/output edge), an ATS role takes its position in
+ * the drawing-order table (8 inputs / 4 outputs when 3-phase), an accessory role takes its position in the table list of that side.
+ */
+export function terminalSlot(box: ElementBox, side: PoleSide, index: number): TerminalSlot | null {
+  if (!Number.isInteger(index) || index < 0) return null
+  const input = side === 'input' || (side === 'coil' && index === 0)
+  if (side === 'coil') {
+    if (!box.coil || index > 1) return null
+    return { slot: box.poleCount, slots: box.poleCount + 1, top: input !== box.sidesSwapped }
+  }
+  const top = (side === 'input') !== box.sidesSwapped
+  if (box.roles) {
+    const list = box.roles[side]
+    const slot = list.indexOf(index)
+    return slot === -1 ? null : { slot, slots: list.length, top }
+  }
+  const count = side === 'input' ? box.poleCount : box.outputCount
+  if (index >= count) return null
+  return { slot: index, slots: count + (box.coil ? 1 : 0), top }
+}
+
+/** A terminal of an element with its drawing point (editor hit areas). */
+export interface ElementTerminal {
+  side: PoleSide
+  index: number
+  x: number
+  y: number
+  /** Terminals sharing the edge slots (the pitch is `box.w / slots`). */
+  slots: number
+}
+
+/** Every terminal of an element box in drawing order: input edge, output edge, then the coil. */
+export function elementTerminals(box: ElementBox): ElementTerminal[] {
+  const out: ElementTerminal[] = []
+  const add = (side: PoleSide, index: number) => {
+    const spot = terminalSlot(box, side, index)
+    if (!spot) return
+    out.push({
+      side,
+      index,
+      x: terminalX(box.x, box.w / MODULE, spot.slot, spot.slots),
+      y: spot.top ? box.y : box.y + box.h,
+      slots: spot.slots,
+    })
+  }
+  for (const side of ['input', 'output'] as const) {
+    const roles = box.roles?.[side]
+    const indices =
+      roles ??
+      Array.from({ length: side === 'input' ? box.poleCount : box.outputCount }, (_, i) => i)
+    for (const i of indices) add(side, i)
+  }
+  if (box.coil) {
+    add('coil', 0)
+    add('coil', 1)
+  }
+  return out
+}
+
 /** Point of an endpoint, or null when the element/block/cable wire (or the index or side) does not exist. */
 export function endpointPoint(layout: Layout, e: Endpoint): Pt | null {
   switch (e.kind) {
     case 'pole': {
       const box = layout.elements.get(e.elementId)
-      if (!box || e.poleIndex < 0) return null
-      const count = e.side === 'input' ? box.poleCount : box.outputCount
-      if (e.poleIndex >= count) return null
-      const x = terminalX(box.x, box.w / MODULE, e.poleIndex, count)
-      const top = e.side === 'input' ? !box.sidesSwapped : box.sidesSwapped
-      return { x, y: top ? box.y : box.y + box.h }
+      const spot = box ? terminalSlot(box, e.side, e.poleIndex) : null
+      if (!box || !spot) return null
+      return {
+        x: terminalX(box.x, box.w / MODULE, spot.slot, spot.slots),
+        y: spot.top ? box.y : box.y + box.h,
+      }
     }
     case 'terminal': {
       const box = layout.blocks.get(e.terminalBlockId)
@@ -757,7 +904,7 @@ export function endpointPoint(layout: Layout, e: Endpoint): Pt | null {
     case 'cableWire':
       return layout.cableWires.get(e.cableWireId)?.pt ?? null
     case 'busbar':
-      return layout.busbars.get(e.busbarId)?.feeds[e.feedIndex] ?? null
+      return layout.busbars.get(e.busbarId)?.feeds.get(e.feedIndex) ?? null
   }
 }
 
@@ -766,9 +913,9 @@ export function endpointDirection(layout: Layout, e: Endpoint): Direction | null
   switch (e.kind) {
     case 'pole': {
       const box = layout.elements.get(e.elementId)
-      if (!box) return null
-      const top = e.side === 'input' ? !box.sidesSwapped : box.sidesSwapped
-      return top ? 'up' : 'down'
+      const spot = box ? terminalSlot(box, e.side, e.poleIndex) : null
+      if (!spot) return null
+      return spot.top ? 'up' : 'down'
     }
     case 'terminal': {
       const box = layout.blocks.get(e.terminalBlockId)
@@ -782,7 +929,7 @@ export function endpointDirection(layout: Layout, e: Endpoint): Direction | null
     }
     case 'busbar': {
       const box = layout.busbars.get(e.busbarId)
-      return box && box.feeds[e.feedIndex] ? box.dir : null
+      return box?.feeds.has(e.feedIndex) ? box.dir : null
     }
   }
 }
@@ -826,6 +973,7 @@ export const WIRE_COLOUR_HEX: Record<WireColour, string> = {
   brown: '#7b4a1e',
   red: '#d32f2f',
   blue: '#1e5bd6',
+  grey: '#8a8f98',
   'green-yellow': '#2e9d3a',
 }
 

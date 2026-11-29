@@ -3,11 +3,16 @@
  * paths (`content.rails[2].elements[0].widthModules`) and the offending item id where there is one.
  */
 import { busbarIssues, railItems } from './busbars'
+import { accessoryHasPhases, accessoryTerminals, hasCoil } from './deviceStyles'
 import type { ViolationParameters } from './violation'
 import {
-  ATS_INPUTS,
+  ACCESSORY_PHASES,
+  ACCESSORY_TYPES,
   ATS_MIN_WIDTH,
-  ATS_OUTPUTS,
+  ATS_PHASES,
+  atsInputCount,
+  atsOutputCount,
+  BUSBAR_FEEDS,
   BLOCK_COLOURS,
   CABLE_CROSS_SECTION_RULE,
   DEVICE_STYLES,
@@ -24,6 +29,8 @@ import {
   MAX_MARKING_LENGTH,
   MAX_OUTPUT_CABLES,
   MAX_POLES_PER_MODULE,
+  coilPolesFit,
+  maxCoilPolesForWidth,
   MAX_RAIL_BLOCK_TERMINALS,
   MAX_BUSBARS_PER_RAIL,
   MAX_CABLE_LABEL_LENGTH,
@@ -113,10 +120,20 @@ export function validateContent(content: PanelContent): Violation[] {
   const run = new Run()
   const cableWires = new Set<string>()
   /** Terminals per element id: devices have `poles` inputs and outputs, an ATS 4 and 2. */
-  const poleCounts = new Map<string, { inputs: number; outputs: number }>()
+  const poleCounts = new Map<
+    string,
+    {
+      inputs: number
+      outputs: number
+      coil: boolean
+      /** Accessory roles per side (null: an accessory without a valid type has no terminals). */
+      roles: ReturnType<typeof accessoryTerminals> | null
+      accessory: boolean
+    }
+  >()
   const blocks = new Map<string, { count: number; row: boolean }>()
-  /** Feeds per busbar id (registered even when the busbar is invalid). */
-  const busbarFeeds = new Map<string, number>()
+  /** Feed roles per busbar id (registered even when the busbar is invalid; an unknown type has the `L` feed). */
+  const busbarFeeds = new Map<string, readonly number[]>()
 
   const railWidthOk = run.intRange(
     content.railWidthModules,
@@ -358,11 +375,30 @@ export function validateContent(content: PanelContent): Violation[] {
     rail.elements.forEach((el, j) => {
       const itemPath = `${path}.elements[${j}]`
       // the payload may carry fields of the other kind (kept by the normaliser): read them untyped
-      const sent: { on: unknown; poles: unknown; state: unknown; style: unknown } = el
+      const sent: {
+        on: unknown
+        poles: unknown
+        state: unknown
+        style: unknown
+        accessoryType?: unknown
+        phases?: unknown
+      } = el
       run.claimId(el.id, `${itemPath}.id`)
       run.maxLength(el.label, MAX_LABEL_LENGTH, `${itemPath}.label`, el.id)
       run.maxLength(el.marking, MAX_MARKING_LENGTH, `${itemPath}.marking`, el.id)
       if (el.kind === 'ats') {
+        if (sent.accessoryType != null) {
+          run.add(
+            `${itemPath}.accessoryType`,
+            'ats.accessory_type_forbidden',
+            {},
+            'Must be null for an ATS.',
+            el.id,
+          )
+        }
+        if (!ATS_PHASES.includes(el.phases)) {
+          run.add(`${itemPath}.phases`, 'ats.phases_invalid', {}, 'Must be 1 or 3.', el.id)
+        }
         if (sent.style !== null) {
           run.add(`${itemPath}.style`, 'ats.style_forbidden', {}, 'Must be null for an ATS.', el.id)
         }
@@ -381,8 +417,85 @@ export function validateContent(content: PanelContent): Violation[] {
             el.id,
           )
         }
-        poleCounts.set(el.id, { inputs: ATS_INPUTS, outputs: ATS_OUTPUTS })
+        poleCounts.set(el.id, {
+          // an invalid `phases` is reported once (ats.phases_invalid): accept every terminal of a 3-phase ATS
+          inputs: ATS_PHASES.includes(el.phases) ? atsInputCount(el.phases) : atsInputCount(3),
+          outputs: ATS_PHASES.includes(el.phases) ? atsOutputCount(el.phases) : atsOutputCount(3),
+          coil: false,
+          roles: null,
+          accessory: false,
+        })
+      } else if (el.kind === 'accessory') {
+        const typeOk = ACCESSORY_TYPES.includes(el.accessoryType)
+        if (!typeOk) {
+          run.add(
+            `${itemPath}.accessoryType`,
+            'accessory.type_required',
+            {},
+            'Required for an accessory.',
+            el.id,
+          )
+        } else if (accessoryHasPhases(el.accessoryType)) {
+          if (el.phases === null || el.phases === undefined) {
+            run.add(
+              `${itemPath}.phases`,
+              'accessory.phases_required',
+              {},
+              'Required for a surge protector or a lamp.',
+              el.id,
+            )
+          } else if (!ACCESSORY_PHASES.includes(el.phases)) {
+            run.add(`${itemPath}.phases`, 'accessory.phases_invalid', {}, 'Must be 1 or 3.', el.id)
+          }
+        } else if (el.phases !== null && el.phases !== undefined) {
+          run.add(
+            `${itemPath}.phases`,
+            'accessory.phases_forbidden',
+            {},
+            'Must be null for a socket.',
+            el.id,
+          )
+        }
+        for (const [field, code, value] of [
+          ['on', 'accessory.on_forbidden', sent.on],
+          ['state', 'accessory.state_forbidden', sent.state],
+          ['style', 'accessory.style_forbidden', sent.style],
+          ['poles', 'accessory.poles_forbidden', sent.poles],
+        ] as const) {
+          if (value !== null) {
+            run.add(`${itemPath}.${field}`, code, {}, 'Must be null for an accessory.', el.id)
+          }
+        }
+        poleCounts.set(el.id, {
+          inputs: 0,
+          outputs: 0,
+          coil: false,
+          // without a usable type/phases the element itself is reported and any terminal is accepted
+          roles:
+            typeOk && (!accessoryHasPhases(el.accessoryType) || el.phases === 1 || el.phases === 3)
+              ? accessoryTerminals(el.accessoryType, el.phases ?? null)
+              : null,
+          accessory: true,
+        })
       } else {
+        if (sent.accessoryType != null) {
+          run.add(
+            `${itemPath}.accessoryType`,
+            'device.accessory_type_forbidden',
+            {},
+            'Must be null for a device.',
+            el.id,
+          )
+        }
+        if (sent.phases != null) {
+          run.add(
+            `${itemPath}.phases`,
+            'device.phases_forbidden',
+            {},
+            'Must be null for a device.',
+            el.id,
+          )
+        }
         if (!DEVICE_STYLES.includes(el.style)) {
           run.add(`${itemPath}.style`, 'device.style_required', {}, 'Required for a device.', el.id)
         }
@@ -395,11 +508,24 @@ export function validateContent(content: PanelContent): Violation[] {
             el.id,
           )
         }
+        const coil = hasCoil(el.style)
         const maxPoles = Math.max(
           1,
           Math.min(el.widthModules, MAX_RAIL_WIDTH) * MAX_POLES_PER_MODULE,
         )
-        if (el.poles.length < 1 || el.poles.length > maxPoles) {
+        if (coil) {
+          // the coil takes one slot on each edge
+          const maxCoil = maxCoilPolesForWidth(el.widthModules)
+          if (!coilPolesFit(el.poles.length, el.widthModules)) {
+            run.add(
+              `${itemPath}.poles`,
+              'device.pole_count_coil',
+              { max: maxCoil },
+              `A device with a coil has 1 to ${maxCoil} poles.`,
+              el.id,
+            )
+          }
+        } else if (el.poles.length < 1 || el.poles.length > maxPoles) {
           run.add(
             `${itemPath}.poles`,
             'device.pole_count',
@@ -408,7 +534,13 @@ export function validateContent(content: PanelContent): Violation[] {
             el.id,
           )
         }
-        poleCounts.set(el.id, { inputs: el.poles.length, outputs: el.poles.length })
+        poleCounts.set(el.id, {
+          inputs: el.poles.length,
+          outputs: el.poles.length,
+          coil,
+          roles: null,
+          accessory: false,
+        })
       }
       collect(el.id, el.offsetModules, el.widthModules, itemPath)
     })
@@ -444,7 +576,7 @@ export function validateContent(content: PanelContent): Violation[] {
     rail.busbars.forEach((busbar: Busbar, j) => {
       const busbarPath = `${path}.busbars[${j}]`
       run.claimId(busbar.id, `${busbarPath}.id`)
-      busbarFeeds.set(busbar.id, busbar.type === 'LN' ? 2 : 1)
+      busbarFeeds.set(busbar.id, BUSBAR_FEEDS[busbar.type] ?? BUSBAR_FEEDS.L)
       if (!BLOCK_COLOURS.includes(busbar.colour)) {
         run.add(
           `${busbarPath}.colour`,
@@ -487,6 +619,44 @@ export function validateContent(content: PanelContent): Violation[] {
             wireId,
           )
           return false
+        }
+        if (poles.accessory) {
+          // no usable type/phases: only the element is reported, any terminal is accepted
+          if (poles.roles === null) return true
+          // otherwise a terminal the type/phases table does not list is unknown
+          const listed = e.side !== 'coil' && poles.roles[e.side].includes(e.poleIndex)
+          if (listed) return true
+          run.add(
+            path,
+            'endpoint.terminal_unknown',
+            {},
+            'Refers to a terminal this element does not have.',
+            wireId,
+          )
+          return false
+        }
+        if (e.side === 'coil') {
+          if (!poles.coil) {
+            run.add(
+              path,
+              'endpoint.terminal_unknown',
+              {},
+              'Refers to a terminal this element does not have.',
+              wireId,
+            )
+            return false
+          }
+          if (!Number.isInteger(e.poleIndex) || e.poleIndex < 0 || e.poleIndex > 1) {
+            run.add(
+              `${path}.poleIndex`,
+              'value.out_of_range',
+              { min: 0, max: 1 },
+              'Must be between 0 and 1.',
+              wireId,
+            )
+            return false
+          }
+          return true
         }
         const count = e.side === 'input' ? poles.inputs : poles.outputs
         if (e.poleIndex < 0 || e.poleIndex >= count) {
@@ -549,12 +719,23 @@ export function validateContent(content: PanelContent): Violation[] {
           )
           return false
         }
-        if (!Number.isInteger(e.feedIndex) || e.feedIndex < 0 || e.feedIndex >= feeds) {
+        const maxFeed = Math.max(...feeds)
+        if (!Number.isInteger(e.feedIndex) || e.feedIndex < 0 || e.feedIndex > maxFeed) {
           run.add(
             `${path}.feedIndex`,
             'value.out_of_range',
-            { min: 0, max: feeds - 1 },
-            `Must be between 0 and ${feeds - 1}.`,
+            { min: 0, max: maxFeed },
+            `Must be between 0 and ${maxFeed}.`,
+            wireId,
+          )
+          return false
+        }
+        if (!feeds.includes(e.feedIndex)) {
+          run.add(
+            `${path}.feedIndex`,
+            'endpoint.feed_unknown',
+            {},
+            'Refers to a feed this busbar does not have.',
             wireId,
           )
           return false

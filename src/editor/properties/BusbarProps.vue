@@ -1,11 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { issuesOfBusbar, maxBusbarCount } from '@/domain/busbars'
+import {
+  busbarCover,
+  busbarTypeName,
+  issuesOfBusbar,
+  maxBusbarCount,
+  unjoinedNeutralCount,
+} from '@/domain/busbars'
 import { updateBusbar } from '@/domain/commands'
-import { BLOCK_COLOURS, MAX_BUSBAR_COUNT, MIN_BUSBAR_COUNT } from '@/domain/limits'
+import {
+  BLOCK_COLOURS,
+  BUSBAR_TYPES,
+  isThreePhaseBusbar,
+  MAX_BUSBAR_COUNT,
+  MIN_BUSBAR_COUNT,
+} from '@/domain/limits'
 import { colourName, type BusbarType, type WireColour } from '@/domain/panelContent'
 import { t } from '@/i18n'
-import { busbarIssueText } from '../messages'
+import { busbarIssueText, removedWiresText } from '../messages'
 import CommitField from './CommitField.vue'
 import SelectField from './SelectField.vue'
 import { useCommit } from './useCommit'
@@ -22,10 +34,12 @@ const maxCount = computed(() =>
       )
     : MAX_BUSBAR_COUNT,
 )
-const typeOptions: { value: BusbarType; label: string }[] = [
-  { value: 'L', label: 'L' },
-  { value: 'LN', label: 'L+N' },
-]
+/** Devices whose N pole stays unjoined on an `L3` busbar (a non-blocking warning, not a violation). */
+const unjoinedNeutrals = computed(() => {
+  const f = found.value
+  const cover = f ? busbarCover(f.rail, f.busbar) : null
+  return f && cover ? unjoinedNeutralCount(cover, f.busbar.type) : 0
+})
 
 function setColour(value: string) {
   const colour = value === '' ? null : (value as WireColour)
@@ -34,12 +48,18 @@ function setColour(value: string) {
 
 // a rejected change leaves the model as it was, so the select keeps showing the stored type
 function onTypeChange(type: BusbarType) {
-  ctx.run(updateBusbar(props.id, { type }), 'editor.history.changeBusbarType')
+  const before = found.value?.busbar.type
+  const outcome = ctx.run(updateBusbar(props.id, { type }), 'editor.history.changeBusbarType')
+  // to or from a three-phase type the covered poles may be re-phased: say so (with the removed wires)
+  if (outcome.ok && before && (isThreePhaseBusbar(before) || isThreePhaseBusbar(type))) {
+    const removed = outcome.removedWires > 0 ? `${removedWiresText(outcome.removedWires, t)} ` : ''
+    ctx.say(`${removed}${t('editor.busbarRephased')}`)
+  }
 }
-const typeItems = typeOptions.map((o) => ({ title: o.label, value: o.value }))
+const typeItems = BUSBAR_TYPES.map((type) => ({ title: busbarTypeName(type), value: type }))
 const colourItems = computed(() =>
   BLOCK_COLOURS.map((c) => ({
-    title: c ? colourName(c, t) : t('domain.colour.grey'),
+    title: c ? colourName(c, t) : t('domain.colour.default'),
     value: c ?? '',
   })),
 )
@@ -77,9 +97,26 @@ const colourItems = computed(() =>
     <p class="hint text-caption text-medium-emphasis">
       {{ t('props.busbar.hint', { max: maxCount }) }}
     </p>
-    <p v-if="found.busbar.type === 'LN'" class="hint text-caption text-medium-emphasis">
+    <p v-if="found.busbar.type !== 'L'" class="hint text-caption text-medium-emphasis">
       {{ t('props.busbar.hintLN') }}
     </p>
+    <p
+      v-if="isThreePhaseBusbar(found.busbar.type)"
+      class="hint text-caption text-medium-emphasis"
+      data-testid="busbar-rephase-hint"
+    >
+      {{ t('props.busbar.hint3P') }}
+    </p>
+    <v-alert
+      v-if="unjoinedNeutrals > 0"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="mb-2 text-body-2"
+      data-testid="busbar-neutral-warning"
+    >
+      {{ t('props.busbar.neutralUnjoined', { n: unjoinedNeutrals }) }}
+    </v-alert>
     <v-alert
       v-if="issues.length > 0"
       type="error"

@@ -8,7 +8,7 @@ type Paths<T, Prefix extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${Prefix}${K}` : Paths<T[K], `${Prefix}${K}.`>
 }[keyof T & string]
 
-/** Every message key of the reference (Ukrainian) locale, e.g. `editor.toolbar.addRail`. */
+/** Every message key of the reference (Ukrainian) locale, e.g. `editor.toolbar.undo`. */
 export type MessageKey = Paths<typeof uk>
 
 /**

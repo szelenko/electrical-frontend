@@ -3,8 +3,7 @@ import { computed, provide } from 'vue'
 import { computeLayout, MODULE, ROW_BLOCK_H, roundedPath, wirePolyline } from '@/domain/geometry'
 import { ROW_IDS, rowBlocks, type PanelContent, type RowId } from '@/domain/panelContent'
 import { t } from '@/i18n'
-import AtsShape from './shapes/AtsShape.vue'
-import { shapeFor } from './shapes/registry'
+import { elementShape } from './shapes/registry'
 import BusbarShape from './BusbarShape.vue'
 import CableRow from './CableRow.vue'
 import ItemContacts from './ItemContacts.vue'
@@ -108,16 +107,8 @@ const noTitles: Readonly<Record<string, string>> = {}
             :violation="false"
           />
           <template v-for="element in rail.elements" :key="element.id">
-            <AtsShape
-              v-if="element.kind === 'ats'"
-              :element="element"
-              :box="layout.elements.get(element.id)!"
-              :selected="false"
-              :violation="false"
-            />
             <component
-              :is="shapeFor(element.style)"
-              v-else
+              :is="elementShape(element)"
               :element="element"
               :box="layout.elements.get(element.id)!"
               :selected="false"

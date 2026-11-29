@@ -6,8 +6,16 @@
  * rail terminal blocks together). It is valid when those items are all devices, adjacent (no free
  * module between them) and share one `sidesSwapped`.
  */
-import { MAX_BUSBAR_COUNT, MIN_BUSBAR_COUNT, BUSBAR_TYPES } from './limits'
-import type { Busbar, DeviceElement, PanelContent, PanelElement, Rail } from './panelContent'
+import { hasCoil } from './deviceStyles'
+import { MAX_BUSBAR_COUNT, MIN_BUSBAR_COUNT, BUSBAR_TYPES, isThreePhaseBusbar } from './limits'
+import type {
+  Busbar,
+  BusbarType,
+  DeviceElement,
+  PanelContent,
+  PanelElement,
+  Rail,
+} from './panelContent'
 
 /** An item of a rail: an element (`element` set) or a terminal block (`element` null). */
 export interface RailItem {
@@ -37,7 +45,7 @@ export function railItems(rail: Rail): RailItem[] {
 }
 
 /** What is wrong with the covered items, in the order the walk finds it (the first problem wins). */
-export type CoverIssue = 'tooFew' | 'notDevice' | 'gap' | 'mixedSwap'
+export type CoverIssue = 'tooFew' | 'notDevice' | 'gap' | 'coilDevice' | 'mixedSwap'
 
 export interface BusbarCover {
   /** The anchor and the following items, at most `count` (clamped to the items the rail has). */
@@ -66,6 +74,7 @@ export function busbarCover(
       const prev = covered[k - 1] as RailItem
       if (item.element?.kind !== 'device') issue = 'notDevice'
       else if (item.offset !== prev.offset + prev.width) issue = 'gap'
+      else if (hasCoil(item.element.style)) issue = 'coilDevice'
     }
     covered.push(item)
   }
@@ -80,6 +89,110 @@ export function busbarCover(
 /** The devices a busbar joins (ATS and terminal blocks in the covered set are skipped). */
 export function coveredDevices(cover: BusbarCover): DeviceElement[] {
   return cover.items.flatMap((i) => (i.element?.kind === 'device' ? [i.element] : []))
+}
+
+/**
+ * The devices of the cover the backend's walk accepts before its first problem: consecutive devices
+ * without a coil and without a gap from the anchor on (a mixed `sidesSwapped` does not stop it). It is
+ * the list the three-phase phase counter and the busbar clash check run over, on both sides.
+ */
+export function coveredPrefix(cover: BusbarCover): DeviceElement[] {
+  const prefix: DeviceElement[] = []
+  for (const [k, item] of cover.items.entries()) {
+    const prev = cover.items[k - 1]
+    if (
+      item.element?.kind !== 'device' ||
+      hasCoil(item.element.style) ||
+      (prev && item.offset !== prev.offset + prev.width)
+    ) {
+      break
+    }
+    prefix.push(item.element)
+  }
+  return prefix
+}
+
+/** Feed roles `[L1, L2, L3]` the phase counter of a three-phase busbar cycles through. */
+const PHASE_FEEDS = [0, 2, 3] as const
+const NEUTRAL_FEED = 1
+
+/** The feed role each pole input of a covered device is joined to; `null` = unjoined (N on an `L3` busbar, poles above the fourth). */
+export interface DevicePhases {
+  device: DeviceElement
+  feeds: (number | null)[]
+}
+
+/**
+ * Per-device feed assignment of a `L3` / `L3N` busbar (`panel-domain`, "Busbars"): a phase counter `k`
+ * runs over the covered devices; N is the last pole of a 2- or 4-pole device. Empty for `L` / `LN`.
+ * N only for exactly 2 or 4 poles; the other poles (above the third on 5+ poles) are never joined.
+ */
+export function busbarPhaseAssignment(cover: BusbarCover, type: BusbarType): DevicePhases[] {
+  if (!isThreePhaseBusbar(type)) return []
+  const neutral = type === 'L3N' ? NEUTRAL_FEED : null
+  let k = 0
+  const phase = (offset: number) => PHASE_FEEDS[(k + offset) % 3] as number
+  return coveredPrefix(cover).map((device) => {
+    const n = device.poles.length
+    const feeds: (number | null)[] = Array.from({ length: n }, () => null)
+    if (n < 3) {
+      // 0 poles also advance the counter (the backend counts `poles >= 3 ? 3 : 1`)
+      if (n >= 1) feeds[0] = phase(0)
+      if (n === 2) feeds[1] = neutral
+      k += 1
+    } else {
+      feeds[0] = phase(0)
+      feeds[1] = phase(1)
+      feeds[2] = phase(2)
+      if (n === 4) feeds[3] = neutral
+      k += 3
+    }
+    return { device, feeds }
+  })
+}
+
+/** Number of devices whose N pole stays unjoined on an `L3` busbar (the non-blocking editor warning); 0 for the other types. */
+export function unjoinedNeutralCount(cover: BusbarCover, type: BusbarType): number {
+  if (type !== 'L3') return 0
+  return coveredPrefix(cover).filter((d) => d.poles.length === 2 || d.poles.length === 4).length
+}
+
+/** Short name of a busbar type: `L`, `L+N`, `3P`, `3P+N`. */
+export function busbarTypeName(type: BusbarType): string {
+  switch (type) {
+    case 'L':
+      return 'L'
+    case 'LN':
+      return 'L+N'
+    case 'L3':
+      return '3P'
+    case 'L3N':
+      return '3P+N'
+    default:
+      return type
+  }
+}
+
+/** Name of a feed role on a busbar of `type`: `L` (`L1` on a three-phase busbar), `N`, `L2`, `L3`; `?` for an unknown role. */
+export function busbarFeedName(type: BusbarType | undefined, role: number): string {
+  if (role === 0) return type && isThreePhaseBusbar(type) ? 'L1' : 'L'
+  return role === 1 ? 'N' : role === 2 ? 'L2' : role === 3 ? 'L3' : '?'
+}
+
+/** The label drawn at a pole input: `L1` / `L2` / `L3` / `N`, or `–` when it is unjoined. */
+export function feedLabel(feed: number | null): string {
+  switch (feed) {
+    case 0:
+      return 'L1'
+    case 2:
+      return 'L2'
+    case 3:
+      return 'L3'
+    case 1:
+      return 'N'
+    default:
+      return '–'
+  }
 }
 
 /** Ids of the devices covered by the busbars of a rail, optionally leaving one busbar out. */
@@ -110,7 +223,7 @@ export function maxBusbarCount(
   const items = railItems(rail)
   const a = items.findIndex((i) => i.id === anchorId)
   const anchor = items[a]?.element
-  if (anchor?.kind !== 'device') return 0
+  if (anchor?.kind !== 'device' || hasCoil(anchor.style)) return 0
   const taken = coveredDeviceIds(rail, ignoreBusbarId, items)
   if (taken.has(anchorId)) return 0
   let n = 1
@@ -119,6 +232,7 @@ export function maxBusbarCount(
     const prev = items[a + n - 1] as RailItem
     if (
       next?.element?.kind !== 'device' ||
+      hasCoil(next.element.style) ||
       next.element.sidesSwapped !== anchor.sidesSwapped ||
       next.offset !== prev.offset + prev.width ||
       taken.has(next.id)
@@ -144,7 +258,7 @@ export function busbarCovering(
 }
 
 export type BusbarIssueKind =
-  'type' | 'anchorMissing' | 'anchorAts' | 'count' | CoverIssue | 'overlap'
+  'type' | 'anchorMissing' | 'anchorAts' | 'anchorCoil' | 'count' | CoverIssue | 'overlap'
 
 export interface BusbarIssue {
   /** Property of the busbar the violation is reported on; `busbar` = the busbar itself. */
@@ -207,10 +321,20 @@ export function busbarIssues(
       'anchorAts',
       'busbar.anchor_not_device',
       {},
-      'Must refer to a device, not an ATS.',
+      'Must refer to a device, not an ATS or an accessory.',
+    )
+  } else if (hasCoil(anchor.style)) {
+    add(
+      'firstElementId',
+      'anchorCoil',
+      'busbar.anchor_has_coil',
+      {},
+      'Must refer to a device without a coil.',
     )
   }
-  if (anchor?.kind !== 'device' || !countOk || items === null) return issues
+  if (anchor?.kind !== 'device' || hasCoil(anchor.style) || !countOk || items === null) {
+    return issues
+  }
 
   const cover = busbarCover(rail, busbar, items)
   if (!cover) return issues
@@ -242,6 +366,15 @@ export function busbarIssues(
         'The covered devices must be adjacent (no free modules between them).',
       )
       break
+    case 'coilDevice':
+      add(
+        'count',
+        'coilDevice',
+        'busbar.coil_device',
+        {},
+        'The covered devices must not have a coil.',
+      )
+      break
     case 'mixedSwap':
       add(
         'busbar',
@@ -256,12 +389,7 @@ export function busbarIssues(
   }
   let clash = false
   // the backend walk stops at the first problem: only the valid prefix takes part in the clash check
-  const prefix: DeviceElement[] = []
-  for (const [k, item] of cover.items.entries()) {
-    const prev = cover.items[k - 1]
-    if (item.element?.kind !== 'device' || (prev && item.offset !== prev.offset + prev.width)) break
-    prefix.push(item.element)
-  }
+  const prefix = coveredPrefix(cover)
   for (const d of prefix) {
     if (covered.has(d.id)) clash = true
     covered.add(d.id)

@@ -2,7 +2,7 @@
 /** A compact labelled select for the properties panel and toolbar (items are `{ title, value }`). */
 defineProps<{
   label: string
-  items: readonly { title: string; value: V }[]
+  items: readonly { title: string; value: V; props?: { disabled?: boolean; subtitle?: string } }[]
   disabled?: boolean
 }>()
 const model = defineModel<V>({ required: true })

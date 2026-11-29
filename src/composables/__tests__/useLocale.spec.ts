@@ -6,6 +6,7 @@ import { applyLocale, i18n, LOCALE_STORAGE_KEY } from '@/i18n'
 import { vuetify } from '@/plugins/vuetify'
 import { useAuthStore } from '@/stores/auth'
 import { jsonResponse, ME, problem, routeFetch } from '@/test/http'
+import { localeNotSaved } from '../localeNotice'
 import { useLocale } from '../useLocale'
 import { choose, selectIn } from '@/test/vuetifySelect'
 import { shown } from '@/test/a11y'
@@ -16,6 +17,7 @@ const body = () => new DOMWrapper(document.body)
 const PUT = 'PUT /me/locale'
 
 beforeEach(() => {
+  localeNotSaved.value = false
   vi.stubEnv('VITE_API_URL', 'https://api.test/api/v1')
   localStorage.clear()
   setActivePinia(createPinia())
@@ -136,7 +138,7 @@ describe('LanguageSwitcher', () => {
     expect(shown(body(), '[data-testid=locale-not-saved]').exists()).toBe(false)
   })
 
-  it('shows a status notice when saving to the profile fails, and clears it on success', async () => {
+  it('raises the not-saved flag when saving to the profile fails, and clears it on success', async () => {
     let fail = true
     routeFetch({
       [PUT]: () => (fail ? problem(500, 'unknown') : jsonResponse(200, { ...ME, locale: 'uk' })),
@@ -148,14 +150,12 @@ describe('LanguageSwitcher', () => {
     const select = selectIn(w)
     await choose(select, 'en')
     await flushPromises()
-    const notice = shown(body(), '[data-testid=locale-not-saved]')
-    expect(notice.find('[role=status]').exists()).toBe(true)
-    expect(notice.text()).toContain('Could not save the language to your profile')
+    expect(localeNotSaved.value).toBe(true)
     expect(current()).toBe('en')
     fail = false
     await choose(select, 'uk')
     await flushPromises()
-    expect(shown(body(), '[data-testid=locale-not-saved]').exists()).toBe(false)
+    expect(localeNotSaved.value).toBe(false)
   })
 
   it('signed out: no request and no notice', async () => {
@@ -164,7 +164,7 @@ describe('LanguageSwitcher', () => {
     await choose(selectIn(w), 'en')
     await flushPromises()
     expect(f.calls).toHaveLength(0)
-    expect(shown(body(), '[data-testid=locale-not-saved]').exists()).toBe(false)
+    expect(localeNotSaved.value).toBe(false)
   })
 
   it('offers exactly the supported languages', () => {

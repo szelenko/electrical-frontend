@@ -6,9 +6,15 @@ function inTextField(target: EventTarget | null): boolean {
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable
 }
 
-/** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y, Delete and Esc; ignored while focus is in a form field. */
+/** A dialog, menu or select list is open: the keys belong to it, not to the canvas behind. */
+function overlayOpen(): boolean {
+  return document.querySelector('.v-overlay--active:not(.v-tooltip):not(.v-snackbar)') !== null
+}
+
+/** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y, Delete and Esc; ignored while focus is in a form field or an overlay is open. */
 export function useEditorShortcuts(ctx: EditorContext) {
   function onKeydown(e: KeyboardEvent) {
+    if (overlayOpen()) return
     if (e.key === 'Escape') {
       if (ctx.drawing.value) ctx.cancelDrawing()
       return

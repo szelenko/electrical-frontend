@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { atsInputName, atsOutputName } from '@/domain/ats'
+import { accessoryRoleName } from '@/domain/deviceStyles'
 import {
+  elementTerminals,
   railContactY,
   terminalX,
   VBLOCK_INSET,
@@ -8,7 +11,7 @@ import {
   type BlockBox,
   type ElementBox,
 } from '@/domain/geometry'
-import type { PanelElement, TerminalBlock } from '@/domain/panelContent'
+import type { PanelElement, Phases, PoleSide, TerminalBlock } from '@/domain/panelContent'
 import { t } from '@/i18n'
 import ToggleZone from './shapes/ToggleZone.vue'
 import { toggleZone } from './shapes/toggleZones'
@@ -40,44 +43,59 @@ interface Spot {
   attrs: Record<string, string | number>
 }
 
-const ATS_OUTPUT_NAMES = ['L', 'N']
+/** "A L", "A N", "B L2" … (source letter in the current language). */
+function atsInputTitle(i: number, phases: Phases): string {
+  const { source, line } = atsInputName(i, phases)
+  return `${t(source === 'A' ? 'domain.ats.sourceA' : 'domain.ats.sourceB')} ${line}`
+}
 
-/** "A L", "A N", "B L", "B N" (source letter in the current language). */
-const atsInputName = (i: number) =>
-  `${t(i < 2 ? 'domain.ats.sourceA' : 'domain.ats.sourceB')} ${i % 2 === 0 ? 'L' : 'N'}`
+function terminalTitle(element: PanelElement, side: PoleSide, index: number): string {
+  if (side === 'coil') {
+    return t('editor.contact.coil', { name: index === 0 ? 'A1' : 'A2' })
+  }
+  switch (element.kind) {
+    case 'ats':
+      return t(side === 'input' ? 'editor.contact.atsInput' : 'editor.contact.atsOutput', {
+        name:
+          side === 'input'
+            ? atsInputTitle(index, element.phases)
+            : atsOutputName(index, element.phases),
+      })
+    case 'accessory':
+      return t('editor.contact.accessory', {
+        role: accessoryRoleName(index, element.phases),
+        side: t(`domain.side.${side}`),
+      })
+    case 'device':
+      return t('editor.contact.pole', { n: index + 1, side: t(`domain.side.${side}`) })
+    default: {
+      const unreachable: never = element
+      return unreachable
+    }
+  }
+}
 
 const spots = computed<Spot[]>(() => {
   const { box, element, block } = props
   const out: Spot[] = []
   if (element) {
     const b = box as ElementBox
-    const w = element.widthModules
     const isAts = element.kind === 'ats'
-    const inputs = b.poleCount
-    const outputs = b.outputCount
-    for (const side of ['input', 'output'] as const) {
-      const count = side === 'input' ? inputs : outputs
-      const y = (side === 'input') !== b.sidesSwapped ? b.y : b.y + b.h
-      for (let i = 0; i < count; i++) {
-        out.push({
-          key: `${side}${i}`,
-          x: terminalX(b.x, w, i, count),
-          y,
-          // never wider than half the pitch, so neighbouring poles stay pickable
-          r: Math.min(isAts ? 34 : 38, Math.floor(b.w / count / 2)),
-          title: isAts
-            ? t(side === 'input' ? 'editor.contact.atsInput' : 'editor.contact.atsOutput', {
-                name: side === 'input' ? atsInputName(i) : (ATS_OUTPUT_NAMES[i] ?? ''),
-              })
-            : t('editor.contact.pole', { n: i + 1, side: t(`domain.side.${side}`) }),
-          attrs: {
-            'data-ep-kind': 'pole',
-            'data-ep-a': element.id,
-            'data-ep-b': i,
-            'data-ep-side': side,
-          },
-        })
-      }
+    for (const spot of elementTerminals(b)) {
+      out.push({
+        key: `${spot.side}${spot.index}`,
+        x: spot.x,
+        y: spot.y,
+        // never wider than half the pitch, so neighbouring terminals stay pickable
+        r: Math.min(isAts ? 34 : 38, Math.floor(b.w / spot.slots / 2)),
+        title: terminalTitle(element, spot.side, spot.index),
+        attrs: {
+          'data-ep-kind': 'pole',
+          'data-ep-a': element.id,
+          'data-ep-b': spot.index,
+          'data-ep-side': spot.side,
+        },
+      })
     }
   } else if (block) {
     const b = box as BlockBox

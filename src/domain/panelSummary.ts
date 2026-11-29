@@ -18,6 +18,7 @@ import {
   type TerminalBlock,
   type WireColour,
 } from './panelContent'
+import { busbarTypeName } from './busbars'
 import type { Translate } from './translate'
 
 export interface SummaryItem {
@@ -56,7 +57,7 @@ export function buildSummary(
   t: Translate,
 ): SummarySection[] {
   const colourOrGrey = (colour: WireColour | null) =>
-    colour ? colourName(colour, t) : t('domain.colour.grey')
+    colour ? colourName(colour, t) : t('domain.colour.default')
   const cableTitle = (n: number, label: string) =>
     label ? t('panels.summary.cableLabelled', { n, label }) : t('panels.summary.cable', { n })
   const placement = (side: PanelContent['inputCableSide']) =>
@@ -148,7 +149,7 @@ export function buildSummary(
             leaf(
               busbar.id,
               t('panels.summary.busbar', {
-                type: busbar.type === 'LN' ? 'L+N' : 'L',
+                type: busbarTypeName(busbar.type),
                 n: busbar.count,
                 colour: colourOrGrey(busbar.colour),
               }),

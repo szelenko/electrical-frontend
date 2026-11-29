@@ -21,6 +21,10 @@ const dispX = computed(() => props.box.x + 30)
 const dispY = computed(() => props.box.y + 250)
 const DISP_H = 140
 const size = computed(() => Math.min(90, dispW.value / 2.1))
+/** One indicator, or one per phase (three) on a relay with three or more poles. */
+const leds = computed(() =>
+  (props.element.poles.length >= 3 ? [-44, 0, 44] : [0]).map((dx) => cx.value + dx),
+)
 const btnW = computed(() => Math.min(64, (dispW.value - 12) / 2))
 const btns = computed(() =>
   [0, 1].flatMap((row) =>
@@ -57,7 +61,9 @@ const btns = computed(() =>
       {{ element.on ? '220' : '---' }}
     </text>
     <circle
-      :cx="cx"
+      v-for="x in leds"
+      :key="x"
+      :cx="x"
       :cy="dispY + DISP_H + 50"
       r="14"
       class="led"

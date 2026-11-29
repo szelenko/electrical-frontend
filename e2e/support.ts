@@ -1,5 +1,5 @@
 /** Shared helpers for the editor e2e specs: a stateful mock of the panel API (page.route) and content builders. */
-import type { Locator, Page, Request } from '@playwright/test'
+import { expect, type Locator, type Page, type Request } from '@playwright/test'
 
 export const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -55,7 +55,7 @@ export const rowBlock = (n: number, offsetModules: number, terminalCount = 2) =>
 
 export interface E2eBusbar {
   id: string
-  type: 'L' | 'LN'
+  type: 'L' | 'LN' | 'L3' | 'L3N'
   colour: string | null
   firstElementId: string
   count: number
@@ -63,15 +63,51 @@ export interface E2eBusbar {
 
 export const busbar = (
   n: number,
-  type: 'L' | 'LN',
+  type: 'L' | 'LN' | 'L3' | 'L3N',
   firstElementId: string,
   count: number,
 ): E2eBusbar => ({ id: id(n), type, colour: null, firstElementId, count })
 
+/** An ATS element of 1 or 3 phases (state A by default). */
+export const atsElement = (
+  n: number,
+  offsetModules: number,
+  phases: 1 | 3 = 1,
+  widthModules = phases === 3 ? 4 : 2,
+) => ({
+  kind: 'ats' as const,
+  style: null,
+  state: 'A' as 'A' | 'B' | 'off',
+  on: null,
+  poles: null,
+  id: id(n),
+  offsetModules,
+  widthModules,
+  label: '',
+  marking: '',
+  sidesSwapped: false,
+  phases,
+})
+
+/** An input cable with four wires (ids 2..5: brown, blue, black, grey), enough for three phases and N. */
+export const fourWireCable = () => ({
+  id: id(1),
+  label: '',
+  voltage: 230,
+  frequency: 50,
+  crossSection: 4,
+  wires: [
+    { id: id(2), colour: 'brown' },
+    { id: id(3), colour: 'black' },
+    { id: id(4), colour: 'grey' },
+    { id: id(5), colour: 'blue' },
+  ],
+})
+
 /** The rail width is a panel value (`railWidthModules`, default 20 in these specs). */
 export const rail = (
   n: number,
-  elements: E2eElement[] = [],
+  elements: (E2eElement | ReturnType<typeof atsElement>)[] = [],
   terminalBlocks: ReturnType<typeof block>[] = [],
   spacingMm = 150,
   busbars: E2eBusbar[] = [],
@@ -240,4 +276,43 @@ export async function pickOption(
   await scope.getByRole('combobox', { name: label }).click({ force: true })
   // only the open menu is exposed to the accessibility tree
   await page.getByRole('listbox').getByRole('option', { name: optionText, exact: true }).click()
+  // the closing menu stays exposed for a moment and would make the next pick ambiguous
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+}
+
+/** The "add rail" button of the app bar. */
+export const addRail = (page: Page) => page.getByTestId('add-rail').click()
+
+/** A card of the "add element" dialog (the dialog must be open). */
+export const addCard = (page: Page, kind: string) => page.getByTestId(`add-element-${kind}`)
+
+export async function openAddDialog(page: Page) {
+  await page.getByTestId('add-element-button').click()
+  await expect(page.getByTestId('add-element-dialog')).toBeVisible()
+}
+
+/**
+ * Adds an element through the "+" dialog: opens it, clicks the card (`breaker`, `rcd`, `voltage-relay`,
+ * `ats`, `block`, `busbar-l`, `busbar-ln`, `row-block-top`, `row-block-bottom`) and waits until it closes.
+ */
+export async function addElement(page: Page, kind: string) {
+  await openAddDialog(page)
+  await addCard(page, kind).click()
+  await expect(page.getByTestId('add-element-dialog')).toBeHidden()
+}
+
+/**
+ * Waits until the keyboard focus has moved into the open dialog. Vuetify closes a dialog on Escape
+ * only for a key pressed inside it, and the focus moves in a moment after the dialog is visible.
+ */
+export async function focusInDialog(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest('[role="dialog"]') != null))
+    .toBe(true)
+}
+
+/** Closes the open dialog with Escape once the focus is inside it. */
+export async function closeDialogWithEscape(page: Page) {
+  await focusInDialog(page)
+  await page.keyboard.press('Escape')
 }

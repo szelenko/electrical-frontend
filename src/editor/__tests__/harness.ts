@@ -1,14 +1,17 @@
 /** Mount helper for the editor component specs: a real store, the editor context and jsdom layout stubs. */
+import { useFullscreen } from '@/composables/useFullscreen'
 import { vuetify } from '@/plugins/vuetify'
 import { defineComponent, h } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 import { panelsApi, type Panel } from '@/api/panels'
 import type { PanelContent } from '@/domain/panelContent'
 import { useAuthStore } from '@/stores/auth'
 import { usePanelEditorStore } from '@/stores/panelEditor'
 import EditorToolbar from '../EditorToolbar.vue'
+import HeaderActions from '../HeaderActions.vue'
 import PanelCanvas from '../PanelCanvas.vue'
 import PropertiesPanel from '../PropertiesPanel.vue'
 import { provideEditorContext, type EditorContext } from '../useEditor'
@@ -49,7 +52,15 @@ export function panelOf(c: PanelContent, over: Partial<Panel> = {}): Panel {
 
 export async function mountEditor(
   c: PanelContent,
-  opts: { properties?: boolean; toolbar?: boolean; panel?: Partial<Panel> } = {},
+  opts: {
+    properties?: boolean
+    toolbar?: boolean
+    /** The app-bar actions (add rail / add element / translucent / fullscreen), rendered in place. */
+    header?: boolean
+    /** `false` renders the header actions in their not-loaded state. */
+    headerReady?: boolean
+    panel?: Partial<Panel>
+  } = {},
 ) {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -64,8 +75,18 @@ export async function mountEditor(
     setup() {
       ctx = provideEditorContext()
       useEditorShortcuts(ctx)
+      // like PanelView, which owns the fullscreen state and passes it to the header actions
+      const fullscreen = useFullscreen()
       return () =>
         h('div', [
+          opts.header
+            ? h(HeaderActions, {
+                ready: opts.headerReady ?? true,
+                fullscreenSupported: fullscreen.isSupported,
+                isFullscreen: fullscreen.isFullscreen.value,
+                onToggleFullscreen: fullscreen.toggle,
+              })
+            : null,
           opts.toolbar ? h(EditorToolbar) : null,
           h(PanelCanvas),
           opts.properties ? h(PropertiesPanel) : null,
@@ -93,3 +114,23 @@ export const pointer = (wrapper: VueWrapper, u: { x: number; y: number }, extra 
   pointerId: 1,
   ...extra,
 })
+
+/** A card of the "add element" dialog (the dialog is teleported to the body). */
+export const addCard = (kind: string) =>
+  document.body.querySelector<HTMLElement>(`[data-testid="add-element-${kind}"]`)
+
+export const addDialog = () =>
+  document.body.querySelector<HTMLElement>('[data-testid="add-element-dialog"]')
+
+/** Opens the dialog with the green "+" button of the header actions. */
+export async function openAddDialog() {
+  document.body.querySelector<HTMLElement>('[data-testid="add-element-button"]')!.click()
+  await flushPromises()
+}
+
+/** Opens the dialog and clicks the card; a disabled card changes nothing and keeps the dialog open. */
+export async function addElement(kind: string) {
+  await openAddDialog()
+  addCard(kind)!.click()
+  await flushPromises()
+}

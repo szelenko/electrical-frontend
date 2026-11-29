@@ -1,4 +1,5 @@
 /** Editor-wide UI context (notice, wire drawing state, toolbar actions) shared by editor components. */
+import { NEW_RAIL_BLOCK, NEW_ROW_BLOCK } from '@/domain/terminalDefaults'
 import {
   computed,
   inject,
@@ -12,10 +13,18 @@ import {
 import * as cmd from '@/domain/commands'
 import { rowCapacity, type Pt } from '@/domain/geometry'
 import { maxBusbarCount } from '@/domain/busbars'
-import { DEVICE_STYLE_DEFAULTS, newDevice } from '@/domain/deviceStyles'
+import {
+  ACCESSORY_DEFAULTS,
+  accessoryDefaultWidth,
+  DEVICE_STYLE_DEFAULTS,
+  deviceDefaults,
+  hasCoil,
+  newAccessory,
+  newDevice,
+} from '@/domain/deviceStyles'
+import { atsDefaultWidth, newAts } from '@/domain/ats'
 import { firstFreeOffset, firstFreeRowOffset } from '@/domain/placement'
 import {
-  ATS_MIN_WIDTH,
   DEFAULT_RAIL_SPACING_MM,
   MAX_INPUT_CABLES,
   MAX_OUTPUT_CABLES,
@@ -27,11 +36,12 @@ import {
 } from '@/domain/limits'
 import {
   rowBlocks,
+  type AccessoryType,
   type BusbarType,
   type DeviceStyle,
   type Endpoint,
   type PanelContent,
-  type PanelElement,
+  type Phases,
   type Rail,
   type RowId,
   type WireColour,
@@ -43,6 +53,13 @@ import { t } from '@/i18n'
 import { usePanelEditorStore } from '@/stores/panelEditor'
 import { rejectionText, removedWiresText } from './messages'
 import { newId } from './newId'
+
+const BUSBAR_HISTORY: Record<BusbarType, MessageKey> = {
+  L: 'editor.history.addBusbarL',
+  LN: 'editor.history.addBusbarLN',
+  L3: 'editor.history.addBusbarL3',
+  L3N: 'editor.history.addBusbarL3N',
+}
 
 export interface Notice {
   text: string
@@ -56,6 +73,16 @@ function readTranslucent(): boolean {
     return localStorage.getItem(TRANSLUCENT_KEY) === '1'
   } catch {
     return false
+  }
+}
+
+const PHASE_MODE_KEY = 'electrical.editor.phaseMode'
+
+function readPhaseMode(): Phases {
+  try {
+    return localStorage.getItem(PHASE_MODE_KEY) === '3' ? 3 : 1
+  } catch {
+    return 1
   }
 }
 
@@ -79,6 +106,15 @@ export function createEditorContext() {
       localStorage.setItem(TRANSLUCENT_KEY, on ? '1' : '0')
     } catch {
       // storage unavailable (private mode, blocked): the toggle just is not remembered
+    }
+  })
+  /** Add-element dialog mode: new devices, SPDs, lamps, ATS and busbars are 1- or 3-phase (remembered per browser). */
+  const phaseMode = ref<Phases>(readPhaseMode())
+  watch(phaseMode, (mode) => {
+    try {
+      localStorage.setItem(PHASE_MODE_KEY, String(mode))
+    } catch {
+      // storage unavailable (private mode, blocked): the mode just is not remembered
     }
   })
   /** Wires of the short-circuit group the user clicked in the list. */
@@ -161,6 +197,7 @@ export function createEditorContext() {
 
   const disabledReason = computed(() => {
     const c = content.value
+    const mode = phaseMode.value
     const base = !c ? t('editor.reason.notLoaded') : store.readOnly ? t('editor.readOnly') : null
     const device = base ?? (targetRail.value ? null : t('editor.reason.addRailFirst'))
     const space = (width: number) =>
@@ -171,15 +208,24 @@ export function createEditorContext() {
         ? t('editor.reason.noRoom')
         : null)
     return {
+      /** Why nothing can be edited at all (not loaded / read-only), else null. */
+      base,
       rail:
         base ??
         (c && c.rails.length >= MAX_RAILS
           ? t('editor.reason.railLimit', { max: MAX_RAILS })
           : null),
-      breaker: space(1),
-      rcd: space(2),
-      voltageRelay: space(2),
-      ats: space(ATS_MIN_WIDTH),
+      breaker: space(deviceDefaults('breaker', mode).widthModules),
+      rcd: space(deviceDefaults('rcd', mode).widthModules),
+      voltageRelay: space(deviceDefaults('voltageRelay', mode).widthModules),
+      rcbo: space(deviceDefaults('rcbo', mode).widthModules),
+      switch: space(deviceDefaults('switch', mode).widthModules),
+      contactor: space(deviceDefaults('contactor', mode).widthModules),
+      impulseRelay: space(deviceDefaults('impulseRelay', mode).widthModules),
+      spd: space(accessoryDefaultWidth('spd', mode)),
+      socket: space(accessoryDefaultWidth('socket', ACCESSORY_DEFAULTS.socket.phases)),
+      lamp: space(accessoryDefaultWidth('lamp', mode)),
+      ats: space(atsDefaultWidth(mode)),
       block: space(1),
       rowBlock: { top: rowReason(base, 'top'), bottom: rowReason(base, 'bottom') },
       inputCable:
@@ -220,13 +266,14 @@ export function createEditorContext() {
   const busbarAnchor = computed(() => {
     const sel = store.selection
     const found = sel?.kind === 'element' ? store.index?.elements.get(sel.id) : undefined
-    return found?.element.kind === 'device' ? found : null
+    return found?.element.kind === 'device' ? { ...found, element: found.element } : null
   })
 
   function busbarReason(base: string | null): string | null {
     if (base) return base
     const anchor = busbarAnchor.value
     if (!anchor) return t('editor.reason.busbarSelect')
+    if (hasCoil(anchor.element.style)) return t('editor.reason.busbarCoil')
     if (anchor.rail.busbars.length >= MAX_BUSBARS_PER_RAIL) {
       return t('editor.reason.busbarLimit', { max: MAX_BUSBARS_PER_RAIL })
     }
@@ -246,15 +293,33 @@ export function createEditorContext() {
 
   function addDevice(style: DeviceStyle) {
     const rail = targetRail.value
-    const width = DEVICE_STYLE_DEFAULTS[style].widthModules
+    const phases = phaseMode.value
+    const width = deviceDefaults(style, phases).widthModules
     const offset =
       rail && content.value ? firstFreeOffset(rail, content.value.railWidthModules, width) : null
     if (!rail || offset === null) return say(t('editor.reason.noRoom'), 'error')
     const id = newId()
     if (
       run(
-        cmd.addElement(rail.id, newDevice(style, id, offset)),
+        cmd.addElement(rail.id, newDevice(style, id, offset, phases)),
         DEVICE_STYLE_DEFAULTS[style].addLabelKey,
+      ).ok
+    )
+      store.select({ kind: 'element', id })
+  }
+
+  function addAccessory(type: AccessoryType) {
+    const rail = targetRail.value
+    const phases = phaseMode.value
+    const width = accessoryDefaultWidth(type, phases)
+    const offset =
+      rail && content.value ? firstFreeOffset(rail, content.value.railWidthModules, width) : null
+    if (!rail || offset === null) return say(t('editor.reason.noRoom'), 'error')
+    const id = newId()
+    if (
+      run(
+        cmd.addElement(rail.id, newAccessory(type, id, offset, phases)),
+        ACCESSORY_DEFAULTS[type].addLabelKey,
       ).ok
     )
       store.select({ kind: 'element', id })
@@ -262,40 +327,29 @@ export function createEditorContext() {
 
   function addAts() {
     const rail = targetRail.value
+    const phases = phaseMode.value
     const offset =
       rail && content.value
-        ? firstFreeOffset(rail, content.value.railWidthModules, ATS_MIN_WIDTH)
+        ? firstFreeOffset(rail, content.value.railWidthModules, atsDefaultWidth(phases))
         : null
     if (!rail || offset === null) return say(t('editor.reason.noRoom'), 'error')
     const id = newId()
-    const element: PanelElement = {
-      kind: 'ats',
-      style: null,
-      id,
-      offsetModules: offset,
-      widthModules: ATS_MIN_WIDTH,
-      label: '',
-      marking: '',
-      sidesSwapped: false,
-      state: 'A',
-      on: null,
-      poles: null,
-    }
-    if (run(cmd.addElement(rail.id, element), 'editor.history.addAts').ok)
+    if (run(cmd.addElement(rail.id, newAts(id, offset, phases)), 'editor.history.addAts').ok)
       store.select({ kind: 'element', id })
   }
 
   function addBlock() {
     const rail = targetRail.value
     const offset =
-      rail && content.value ? firstFreeOffset(rail, content.value.railWidthModules, 1) : null
+      rail && content.value
+        ? firstFreeOffset(rail, content.value.railWidthModules, NEW_RAIL_BLOCK.widthModules)
+        : null
     if (!rail || offset === null) return say(t('editor.reason.noRoom'), 'error')
     const id = newId()
     const block = {
       id,
       offsetModules: offset,
-      widthModules: 1,
-      terminalCount: 2,
+      ...NEW_RAIL_BLOCK,
       colour: null,
       label: '',
     }
@@ -305,15 +359,16 @@ export function createEditorContext() {
 
   function addRowBlock(row: RowId) {
     const c = content.value
-    const offset = c ? firstFreeRowOffset(rowBlocks(c, row), rowCapacity(c), 1) : null
+    const offset = c
+      ? firstFreeRowOffset(rowBlocks(c, row), rowCapacity(c), NEW_ROW_BLOCK.widthModules)
+      : null
     if (offset === null)
       return say(t('editor.reason.rowNoRoom', { row: t(`domain.rowIn.${row}`) }), 'error')
     const id = newId()
     const block = {
       id,
       offsetModules: offset,
-      widthModules: 1,
-      terminalCount: 2,
+      ...NEW_ROW_BLOCK,
       colour: null,
       label: '',
     }
@@ -332,7 +387,7 @@ export function createEditorContext() {
     const id = newId()
     const outcome = run(
       cmd.addBusbar({ id, type, firstElementId: anchor.element.id }),
-      type === 'LN' ? 'editor.history.addBusbarLN' : 'editor.history.addBusbarL',
+      BUSBAR_HISTORY[type],
     )
     if (outcome.ok) store.select({ kind: 'busbar', id })
   }
@@ -429,10 +484,12 @@ export function createEditorContext() {
     wireColour,
     wireCrossSection,
     translucent,
+    phaseMode,
     focusedWires,
     disabledReason,
     addRail,
     addDevice,
+    addAccessory,
     addAts,
     addBlock,
     addRowBlock,

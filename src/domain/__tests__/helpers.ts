@@ -3,6 +3,9 @@ import { addWire, type Command, type CommandOutcome, type NewWire } from '../com
 import { computeLayout } from '../geometry'
 import { autoRouteFor } from '../routes'
 import type {
+  AccessoryElement,
+  AccessoryPhases,
+  AccessoryType,
   AtsElement,
   Busbar,
   BusbarType,
@@ -11,6 +14,7 @@ import type {
   Endpoint,
   InputCable,
   OutputCable,
+  PanelElement,
   PanelContent,
   PanelWire,
   Rail,
@@ -74,6 +78,50 @@ export function element(
   }
 }
 
+/** An accessory (surge protector, socket, lamp); `phases` defaults to 1 (null for a socket), the width to the type default. */
+export function accessory(
+  n: number,
+  offsetModules: number,
+  accessoryType: AccessoryType,
+  phases: AccessoryPhases | null = accessoryType === 'socket' ? null : 1,
+  widthModules = accessoryType === 'socket'
+    ? 3
+    : accessoryType === 'lamp'
+      ? 1
+      : phases === 3
+        ? 4
+        : 2,
+  over: Partial<AccessoryElement> = {},
+): AccessoryElement {
+  return {
+    kind: 'accessory',
+    accessoryType,
+    phases,
+    id: id(n),
+    offsetModules,
+    widthModules,
+    label: '',
+    marking: '',
+    sidesSwapped: false,
+    style: null,
+    state: null,
+    on: null,
+    poles: null,
+    ...over,
+  }
+}
+
+/** A contactor (default) or impulse relay: a coil device, 1 module, 2 poles. */
+export function coilDevice(
+  n: number,
+  offsetModules: number,
+  widthModules = 1,
+  poleCount = 2,
+  over: Partial<DeviceElement> = {},
+): DeviceElement {
+  return element(n, offsetModules, widthModules, poleCount, { style: 'contactor', ...over })
+}
+
 /** A rail terminal block (width 1, 1..12 contacts). */
 export function block(
   n: number,
@@ -115,6 +163,7 @@ export function ats(
     state: 'A',
     on: null,
     poles: null,
+    phases: 1,
     ...over,
   }
 }
@@ -126,7 +175,7 @@ export function rail(
   n: number,
   widthModules = 24,
   spacingMm = 150,
-  elements: (DeviceElement | AtsElement)[] = [],
+  elements: PanelElement[] = [],
   terminalBlocks: TerminalBlock[] = [],
   busbars: Busbar[] = [],
 ): Rail {
