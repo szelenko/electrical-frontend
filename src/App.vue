@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import { mdiViewDashboardOutline } from '@mdi/js'
+import AppFooter from '@/components/AppFooter.vue'
 import AppearanceMenu from '@/components/AppearanceMenu.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { localeNotSaved } from '@/composables/localeNotice'
@@ -71,6 +72,7 @@ const showMyPanels = computed(() => auth.isAuthenticated && route.name !== 'home
       </div>
       <RouterView />
     </v-main>
+    <AppFooter />
   </v-app>
 </template>
 

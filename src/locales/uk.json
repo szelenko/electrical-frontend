@@ -845,5 +845,10 @@
       "rateLimitedAfter": "Забагато експортів або експорт уже виконується. Спробуйте через {seconds} с.",
       "renderFailed": "Сервер не зміг сформувати PDF. Спробуйте пізніше."
     }
+  },
+  "footer": {
+    "version": "Electrical v{version} ({commit})",
+    "versionNoCommit": "Electrical v{version}",
+    "api": "API v{version}"
   }
 }

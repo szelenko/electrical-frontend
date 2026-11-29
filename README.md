@@ -26,6 +26,13 @@ fallback) is not used locally. Pass the public API URL at build time:
 docker build -f kube/Dockerfile --target prod --build-arg VITE_API_URL=https://api.electrical.local/api/v1 -t electrical-app:prod .
 ```
 
+`APP_COMMIT` (short git commit of the build, optional) is passed the same way; run from the `frontend/` root:
+
+```shell
+docker build -f kube/Dockerfile --target prod --build-arg VITE_API_URL=https://api.electrical.local/api/v1 \
+  --build-arg APP_COMMIT=$(git rev-parse --short HEAD) -t electrical-app:prod .
+```
+
 ## Values
 
 ```shell
@@ -132,3 +139,7 @@ kubectl exec deployment/electrical-app -c node -- npm run api:types
 ```
 
 `package.json` has an `overrides` entry because `openapi-typescript` declares a peer of TypeScript 5 while the project uses 6.
+
+## License
+
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial use is allowed under that licence. Commercial use requires the author's written permission (contact via the GitHub profile https://github.com/SZelenko).

@@ -37,6 +37,9 @@ COPY . .
 
 # Public build-time config only (VITE_*); pass with --build-arg VITE_API_URL=...
 ARG VITE_API_URL
+# Short git commit of the build, passed with --build-arg APP_COMMIT=... (read by the build, not a secret)
+ARG APP_COMMIT=
+ENV APP_COMMIT=$APP_COMMIT
 RUN npm run build
 
 # ---------- prod: dist/ served by unprivileged nginx (non-root, port 8080) ----------

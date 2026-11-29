@@ -845,5 +845,10 @@
       "rateLimitedAfter": "Too many exports, or an export is already running. Try again in {seconds} s.",
       "renderFailed": "The server could not generate the PDF. Try again later."
     }
+  },
+  "footer": {
+    "version": "Electrical v{version} ({commit})",
+    "versionNoCommit": "Electrical v{version}",
+    "api": "API v{version}"
   }
 }

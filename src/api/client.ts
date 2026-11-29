@@ -17,6 +17,9 @@ const CREDENTIAL_PATHS: readonly string[] = [
   '/auth/logout',
 ]
 
+/** Only these endpoints may be called with `anonymous: true`. */
+const PUBLIC_PATHS: readonly string[] = ['/version']
+
 let hooks: AuthHooks = { getToken: () => null, setToken: () => {}, onSessionLost: () => {} }
 
 export function configureApi(value: AuthHooks): void {
@@ -40,10 +43,21 @@ export interface RequestOptions {
   accept?: string
   /** `blob`: a successful body is returned as a `Blob` (file download); errors are still problems. */
   responseType?: 'json' | 'blob'
+  /** Public endpoint: never sends the bearer token and never triggers a refresh. */
+  anonymous?: boolean
 }
 
 export function isAuthPath(path: string): boolean {
   return path.startsWith(AUTH_PREFIX)
+}
+
+/** `anonymous` only counts on public paths; a misuse throws in dev and is a normal request in production. */
+function normalizeOptions(path: string, options: RequestOptions): RequestOptions {
+  if (options.anonymous && !PUBLIC_PATHS.includes(path)) {
+    if (import.meta.env.DEV) throw new Error(`"${path}" is not a public API path`)
+    return { ...options, anonymous: false }
+  }
+  return options
 }
 
 async function send<T>(path: string, options: RequestOptions): Promise<ApiResponse<T>> {
@@ -52,7 +66,7 @@ async function send<T>(path: string, options: RequestOptions): Promise<ApiRespon
   if (options.body !== undefined || options.rawBody !== undefined)
     headers['Content-Type'] = options.contentType ?? 'application/json'
   const token = hooks.getToken()
-  if (!auth && token !== null) headers.Authorization = `Bearer ${token}`
+  if (!auth && !options.anonymous && token !== null) headers.Authorization = `Bearer ${token}`
 
   const init: RequestInit = { method: options.method ?? 'GET', headers }
   if (options.rawBody !== undefined) init.body = options.rawBody
@@ -113,12 +127,18 @@ export function refreshSession(): Promise<string> {
 /** Typed API call: Bearer on non-auth paths, 401 token_invalid -> refresh -> one retry. */
 export async function apiRequest<T>(
   path: string,
-  options: RequestOptions = {},
+  requested: RequestOptions = {},
 ): Promise<ApiResponse<T>> {
+  const options = normalizeOptions(path, requested)
   try {
     return await send<T>(path, options)
   } catch (error) {
-    if (isAuthPath(path) || !(error instanceof ApiError) || error.type !== 'token_invalid') {
+    if (
+      isAuthPath(path) ||
+      options.anonymous ||
+      !(error instanceof ApiError) ||
+      error.type !== 'token_invalid'
+    ) {
       throw error
     }
   }

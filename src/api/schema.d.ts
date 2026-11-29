@@ -373,6 +373,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/version': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The running backend build: SemVer version and optional short commit hash. Public.
+     * @description The running backend build: SemVer version and optional short commit hash. Public.
+     */
+    get: operations['api_version_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -461,17 +481,23 @@ export interface components {
       marking: string
       sidesSwapped: boolean
       on: boolean | null
-      /** @description device: 1 to 4 x widthModules poles, the array index is the pole index; ATS: null */
+      /** @description device: 1 to 4 x widthModules poles, the array index is the pole index; ATS and accessory: null */
       poles: components['schemas']['PoleDto'][] | null
       /** @enum {string|null} */
       state: 'A' | 'B' | 'off' | null
       /** @enum {string|null} */
       style:
         'breaker' | 'rcd' | 'voltageRelay' | 'rcbo' | 'switch' | 'contactor' | 'impulseRelay' | null
-      /** @enum {string|null} */
-      accessoryType: 'spd' | 'socket' | 'lamp' | null
-      /** @enum {number|null} */
-      phases: 1 | 3 | null
+      /**
+       * @description Accessory only; null for a device and an ATS. Optional in requests (default null).
+       * @enum {string|null}
+       */
+      accessoryType?: 'spd' | 'socket' | 'lamp' | null
+      /**
+       * @description Accessory spd and lamp: 1 or 3. ATS: 1 or 3, optional in requests (null or absent = 1), always set in responses. Null for a socket and a device. Optional in requests (default null).
+       * @enum {integer|null}
+       */
+      phases?: 1 | 3 | null
     }
     'ElementDto.jsonld_noid': {
       /** @enum {string} */
@@ -485,17 +511,23 @@ export interface components {
       marking: string
       sidesSwapped: boolean
       on: boolean | null
-      /** @description device: 1 to 4 x widthModules poles, the array index is the pole index; ATS: null */
+      /** @description device: 1 to 4 x widthModules poles, the array index is the pole index; ATS and accessory: null */
       poles: components['schemas']['PoleDto.jsonld_noid'][] | null
       /** @enum {string|null} */
       state: 'A' | 'B' | 'off' | null
       /** @enum {string|null} */
       style:
         'breaker' | 'rcd' | 'voltageRelay' | 'rcbo' | 'switch' | 'contactor' | 'impulseRelay' | null
-      /** @enum {string|null} */
-      accessoryType: 'spd' | 'socket' | 'lamp' | null
-      /** @enum {number|null} */
-      phases: 1 | 3 | null
+      /**
+       * @description Accessory only; null for a device and an ATS. Optional in requests (default null).
+       * @enum {string|null}
+       */
+      accessoryType?: 'spd' | 'socket' | 'lamp' | null
+      /**
+       * @description Accessory spd and lamp: 1 or 3. ATS: 1 or 3, optional in requests (null or absent = 1), always set in responses. Null for a socket and a device. Optional in requests (default null).
+       * @enum {integer|null}
+       */
+      phases?: 1 | 3 | null
     }
     ElementDto_noid: {
       /** @enum {string} */
@@ -509,17 +541,23 @@ export interface components {
       marking: string
       sidesSwapped: boolean
       on: boolean | null
-      /** @description device: 1 to 4 x widthModules poles, the array index is the pole index; ATS: null */
+      /** @description device: 1 to 4 x widthModules poles, the array index is the pole index; ATS and accessory: null */
       poles: components['schemas']['PoleDto_noid'][] | null
       /** @enum {string|null} */
       state: 'A' | 'B' | 'off' | null
       /** @enum {string|null} */
       style:
         'breaker' | 'rcd' | 'voltageRelay' | 'rcbo' | 'switch' | 'contactor' | 'impulseRelay' | null
-      /** @enum {string|null} */
-      accessoryType: 'spd' | 'socket' | 'lamp' | null
-      /** @enum {number|null} */
-      phases: 1 | 3 | null
+      /**
+       * @description Accessory only; null for a device and an ATS. Optional in requests (default null).
+       * @enum {string|null}
+       */
+      accessoryType?: 'spd' | 'socket' | 'lamp' | null
+      /**
+       * @description Accessory spd and lamp: 1 or 3. ATS: 1 or 3, optional in requests (null or absent = 1), always set in responses. Null for a socket and a device. Optional in requests (default null).
+       * @enum {integer|null}
+       */
+      phases?: 1 | 3 | null
     }
     EndpointDto: {
       /** @enum {string} */
@@ -1046,6 +1084,10 @@ export interface components {
     VerifyEmail: {
       email: string
       code: string
+    }
+    Version: {
+      version?: string
+      commit?: string | null
     }
     WireDto: {
       id: string
@@ -2322,6 +2364,37 @@ export interface operations {
         }
         content: {
           'application/problem+json': components['schemas']['ViolationProblem']
+        }
+      }
+    }
+  }
+  api_version_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Version resource */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Version']
+        }
+      }
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
         }
       }
     }

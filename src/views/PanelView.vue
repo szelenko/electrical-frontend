@@ -391,7 +391,7 @@ const errorText = computed(() => {
   /* a column as tall as the viewport under the app bar: the editor takes what is left */
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - var(--v-layout-top, 0px));
+  height: calc(100dvh - var(--v-layout-top, 0px) - var(--v-layout-bottom, 0px));
 }
 .canvas-area {
   position: relative;
