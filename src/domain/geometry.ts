@@ -991,7 +991,7 @@ export const SHORT_CIRCUIT_HIGHLIGHT = {
 } as const
 
 /**
- * Dark themes only (screen only, never stored or exported): a light casing is drawn under each wire,
+ * Drawing only: an energised wire (connected to an input cable) gets a casing under it (also in print),
  * this much wider than the wire (mm) - well inside the halo's margin, so the halo stays visible.
  */
 export const WIRE_CASING_EXTRA_MM = 0.6

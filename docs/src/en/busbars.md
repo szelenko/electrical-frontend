@@ -26,7 +26,7 @@ Change the length by **dragging the right edge** of the selected busbar or in th
 
 ![Busbar properties](../images/en/props-busbar.png){ width=320 loading=lazy }
 
-The form: **Type**, **Number of devices**, **Colour** (appearance only), **Delete busbar**.
+The form: **Type**, **Number of devices**, **Colour** (appearance only), **Delete busbar**. A green-yellow busbar has a thin yellow dashed frame inside its body.
 
 ## Electrics
 

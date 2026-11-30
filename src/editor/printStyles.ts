@@ -89,7 +89,7 @@ export const PRINT_STYLES = {
   }),
 
   blockBody: (fill: string): Attrs => box(fill, P['schematic-frame'], 6),
-  stripes: box('none', YELLOW, 40, { 'stroke-dasharray': '30 30' }),
+  stripes: box('none', YELLOW, 12, { 'stroke-dasharray': '30 30' }),
   blockBar: line(P['schematic-frame'], 8),
   blockLabel: (size: number): Attrs => text(P['schematic-caption'], size),
   /** The sheet-coloured outline the screen version paints under a block label (`paint-order`). */

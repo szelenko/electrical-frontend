@@ -20,8 +20,14 @@ function withoutContactSide(e: Endpoint): NodeEndpoint {
     : e
 }
 
-/** Groups holding two or more input-cable wires, sorted by their first source id. */
-export function checkShortCircuits(content: PanelContent): ShortCircuit[] {
+/**
+ * The conducting-connectivity graph of a panel (union-find): `find` gives a node's component root,
+ * `sourceNodes` maps each input-cable wire node (`w:<id>`) to its wire id.
+ */
+function buildConnectivity(content: PanelContent): {
+  find: (node: string) => string
+  sourceNodes: Map<string, string>
+} {
   const parent = new Map<string, string>()
   const find = (node: string): string => {
     if (!parent.has(node)) parent.set(node, node)
@@ -97,7 +103,12 @@ export function checkShortCircuits(content: PanelContent): ShortCircuit[] {
       }
     }
   }
+  return { find, sourceNodes }
+}
 
+/** Groups holding two or more input-cable wires, sorted by their first source id. */
+export function checkShortCircuits(content: PanelContent): ShortCircuit[] {
+  const { find, sourceNodes } = buildConnectivity(content)
   const sourcesByRoot = new Map<string, string[]>()
   for (const [node, wireId] of sourceNodes) {
     const root = find(node)
@@ -140,4 +151,15 @@ export function checkShortCircuits(content: PanelContent): ShortCircuit[] {
 /** Wire ids that belong to any short-circuit group (for highlighting). */
 export function shortCircuitWireIds(groups: readonly ShortCircuit[]): Set<string> {
   return new Set(groups.flatMap((g) => g.wireIds))
+}
+
+/**
+ * Ids of the panel wires that are energised: their node lies in the same component as at least one
+ * input-cable wire (N and PE feeds count too). Anything behind an off device or an off ATS is not.
+ */
+export function energizedWireIds(content: PanelContent): Set<string> {
+  const { find, sourceNodes } = buildConnectivity(content)
+  const live = new Set<string>()
+  for (const node of sourceNodes.keys()) live.add(find(node))
+  return new Set(content.wires.filter((w) => live.has(find(endpointKey(w.start)))).map((w) => w.id))
 }

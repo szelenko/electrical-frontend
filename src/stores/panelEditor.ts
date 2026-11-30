@@ -8,7 +8,7 @@ import type { Command, CommandOutcome } from '@/domain/commands'
 import { computeLayout, type Layout } from '@/domain/geometry'
 import { convertLayout } from '@/domain/layoutConversion'
 import type { PanelContent, ShortCircuit } from '@/domain/panelContent'
-import { checkShortCircuits, shortCircuitWireIds } from '@/domain/shortCircuit'
+import { checkShortCircuits, energizedWireIds, shortCircuitWireIds } from '@/domain/shortCircuit'
 import type { MessageKey } from '@/domain/translate'
 import type { ViolationInfo } from '@/domain/violation'
 import { resolveViolationItem, validateContent, type ItemRef } from '@/domain/validateContent'
@@ -166,6 +166,10 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
       : localShortCircuits.value,
   )
   const shortCircuitWires = computed(() => shortCircuitWireIds(shortCircuits.value))
+  /** Wires connected to an input cable through conducting joints (casing drawn). */
+  const energizedWires = computed(() =>
+    content.value ? energizedWireIds(content.value) : new Set<string>(),
+  )
   /** The short circuits of the saved version: the server's answer, else the local check of the saved content. */
   const savedShortCircuits = computed(
     () =>
@@ -433,6 +437,7 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
     localShortCircuits,
     shortCircuits,
     shortCircuitWires,
+    energizedWires,
     savedShortCircuits,
     violationItems,
     invalidBusbars,

@@ -34,11 +34,15 @@ function content() {
       ]),
       cable(6, [[7, 'green-yellow']]),
     ],
-    rails: [rail(10, [], [block(40, 2, 1, 5)])],
-    wires: [2, 3, 4, 5, 7].map((w, i) => ({
-      ...wire(30 + i, cableEnd(id(w)), terminalEnd(id(40), i)),
-      colour: colours[i],
-    })),
+    rails: [rail(10, [], [block(40, 2, 1, 5), block(41, 5, 1, 2)])],
+    wires: [
+      ...[2, 3, 4, 5, 7].map((w, i) => ({
+        ...wire(30 + i, cableEnd(id(w)), terminalEnd(id(40), i)),
+        colour: colours[i],
+      })),
+      // between two contacts of a block nobody feeds: not energised, no casing
+      wire(35, terminalEnd(id(41), 0), terminalEnd(id(41), 1)),
+    ],
   })
 }
 
@@ -54,15 +58,17 @@ const circuits = [
 async function open(page: Page) {
   await mockApi(page, server(content(), { shortCircuits: circuits }))
   await page.goto('/panels/p1')
-  await expect(page.getByTestId('wire')).toHaveCount(5)
+  await expect(page.getByTestId('wire')).toHaveCount(6)
 }
 
 test.describe('dark theme', () => {
   test.use({ colorScheme: 'dark' })
 
-  test('wires get a light casing and the schematic follows the theme', async ({ page }) => {
+  test('energised wires get a light casing and the schematic follows the theme', async ({
+    page,
+  }) => {
     await open(page)
-    await expect(page.getByTestId('wire-casing')).toHaveCount(5)
+    await expect(page.getByTestId('wire-casing')).toHaveCount(5) // not the 6th, unfed wire
     // `var(--schematic-casing)` really resolves to a colour (an undefined property would give none)
     const strokes = await page
       .getByTestId('wire-casing')
@@ -93,9 +99,13 @@ test.describe('dark theme', () => {
 })
 
 test.describe('light theme', () => {
-  test('has no casing', async ({ page }) => {
+  test('energised wires get a casing in the light theme, the unfed wire none', async ({ page }) => {
     await open(page)
-    await expect(page.getByTestId('wire-casing')).toHaveCount(0)
+    await expect(page.getByTestId('wire-casing')).toHaveCount(5)
+    const strokes = await page
+      .getByTestId('wire-casing')
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).stroke))
+    expect(strokes).toEqual(Array(5).fill('rgb(59, 70, 88)'))
   })
 })
 

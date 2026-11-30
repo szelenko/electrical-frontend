@@ -22,7 +22,7 @@ export const SCHEMATIC = {
     'schematic-selection': '#0a64d6',
     'schematic-hover': '#4f8fe0',
     'schematic-error': '#b00020',
-    'schematic-casing': '#e3e8ef',
+    'schematic-casing': '#3b4658',
     // cable boxes: stroke (and icon) colour plus a light fill
     'schematic-input': '#b26a00',
     'schematic-input-fill': '#fff0d0',

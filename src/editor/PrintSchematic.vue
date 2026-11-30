@@ -2,6 +2,7 @@
 import { computed, provide } from 'vue'
 import { computeLayout, MODULE, ROW_BLOCK_H, roundedPath, wirePolyline } from '@/domain/geometry'
 import { ROW_IDS, rowBlocks, type PanelContent, type RowId } from '@/domain/panelContent'
+import { energizedWireIds } from '@/domain/shortCircuit'
 import { t } from '@/i18n'
 import { elementShape } from './shapes/registry'
 import BusbarShape from './BusbarShape.vue'
@@ -15,7 +16,7 @@ import WirePath from './WirePath.vue'
 
 /**
  * The schematic for the PDF export: the editor's drawing components in print mode (no selection,
- * hover, handles, translucent mode or dark casing; every style is a literal attribute). Layer order
+ * hover, handles or translucent mode; energised wires carry the casing; every style is a literal attribute). Layer order
  * and geometry are those of `PanelCanvas`. Serialised by `printSvg.ts`.
  */
 const props = defineProps<{
@@ -27,6 +28,7 @@ const props = defineProps<{
 provide(printKey, PRINT_STYLES)
 
 const layout = computed(() => computeLayout(props.content))
+const energized = computed(() => energizedWireIds(props.content))
 /** In millimetres; includes bends outside the sheet. */
 const viewBox = computed(() => {
   const b = printBounds(props.content)
@@ -77,6 +79,7 @@ const noTitles: Readonly<Record<string, string>> = {}
         :d="d"
         :selected="false"
         :short-circuit="shortCircuitWires.has(wire.id)"
+        :energized="energized.has(wire.id)"
         :focused="false"
         :violation="false"
         :hit="false"

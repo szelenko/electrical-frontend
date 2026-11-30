@@ -7,11 +7,12 @@ import {
   WIRE_COLOUR_HEX,
   WIRE_STROKE_MM,
 } from '@/domain/geometry'
-import { isDarkTheme } from '@/appTheme'
 import type { PanelWire } from '@/domain/panelContent'
-import { usePrint } from './printStyles'
+import { PRINT_PALETTE, usePrint } from './printStyles'
 
 const print = usePrint()
+/** Print copy of `--schematic-casing` (the light value). */
+const PRINT_CASING = PRINT_PALETTE['schematic-casing']
 
 /** One wire; `wire` is a frozen snapshot, `d` the polyline path in tenths of a millimetre. */
 const props = withDefaults(
@@ -20,6 +21,8 @@ const props = withDefaults(
     d: string
     selected: boolean
     shortCircuit: boolean
+    /** Connected to an input cable: the wire gets a casing. */
+    energized: boolean
     focused: boolean
     violation: boolean
     /** Draw the clickable hit stroke (off in translucent mode, where the canvas draws it above the bodies). */
@@ -59,12 +62,13 @@ const halo = computed(
       pointer-events="none"
     />
     <path
-      v-if="isDarkTheme && !print"
+      v-if="energized"
       :d="d"
       fill="none"
-      :style="{ stroke: 'var(--schematic-casing)' }"
+      :style="print ? undefined : { stroke: 'var(--schematic-casing)' }"
+      :stroke="print ? PRINT_CASING : undefined"
       :stroke-width="casing"
-      stroke-opacity="0.5"
+      stroke-opacity="1"
       stroke-linejoin="round"
       pointer-events="none"
       data-testid="wire-casing"

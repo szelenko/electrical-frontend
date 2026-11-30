@@ -23,6 +23,7 @@ function mountWire(
       d: D,
       selected: false,
       shortCircuit: false,
+      energized: false,
       focused: false,
       violation: false,
       hit: true,
@@ -42,32 +43,43 @@ afterEach(() => {
 })
 
 describe('WirePath casing', () => {
-  it('is not rendered in a light theme', () => {
+  it('is not rendered for a wire that is not energised, in either theme', async () => {
     const w = mountWire()
     expect(casing(w).exists()).toBe(false)
     expect(paths(w)).toHaveLength(2) // wire + hit stroke
+    applyTheme({ mode: 'dark', palette: 'blue' })
+    await w.vm.$nextTick()
+    expect(casing(w).exists()).toBe(false)
   })
 
-  it('is not rendered in system mode when the OS is light', () => {
-    applyTheme({ mode: 'system', palette: 'blue' })
-    expect(casing(mountWire()).exists()).toBe(false)
-  })
+  it.each(['light', 'dark'] as const)(
+    'is rendered for an energised wire in the %s theme',
+    (mode) => {
+      applyTheme({ mode, palette: 'blue' })
+      const w = mountWire({ energized: true })
+      expect(casing(w).exists()).toBe(true)
+      expect(paths(w)).toHaveLength(3)
+    },
+  )
 
-  it('appears when the theme switches to dark and goes when it switches back', async () => {
-    const w = mountWire()
+  it('stays when the theme switches, at full opacity', async () => {
+    const w = mountWire({ energized: true })
     applyTheme({ mode: 'dark', palette: 'blue' })
     await w.vm.$nextTick()
     expect(casing(w).exists()).toBe(true)
-    applyTheme({ mode: 'light', palette: 'blue' })
-    await w.vm.$nextTick()
+    expect(casing(w).attributes('stroke-opacity')).toBe('1')
+  })
+
+  it('goes when the wire stops being energised', async () => {
+    const w = mountWire({ energized: true })
+    await w.setProps({ energized: false })
     expect(casing(w).exists()).toBe(false)
   })
 
   it.each(Object.keys(WIRE_STROKE_MM) as (keyof typeof WIRE_STROKE_MM)[])(
-    'dark: cross-section %s casing is wire width + the extra, in tenths of mm',
+    'cross-section %s casing is wire width + the extra, in tenths of mm',
     (cs) => {
-      applyTheme({ mode: 'dark', palette: 'green' })
-      const w = mountWire({}, { crossSection: cs })
+      const w = mountWire({ energized: true }, { crossSection: cs })
       const wirePath = paths(w).find((p) => p.attributes('stroke')?.startsWith('#'))!
       expect(Number(wirePath.attributes('stroke-width'))).toBeCloseTo(WIRE_STROKE_MM[cs] * 10)
       expect(Number(casing(w).attributes('stroke-width'))).toBeCloseTo(
@@ -76,9 +88,8 @@ describe('WirePath casing', () => {
     },
   )
 
-  it('dark: the casing uses the themed colour, is wider than the wire and ignores the pointer', () => {
-    applyTheme({ mode: 'dark', palette: 'blue' })
-    const c = casing(mountWire())
+  it('the casing uses the themed colour, is wider than the wire and ignores the pointer', () => {
+    const c = casing(mountWire({ energized: true }))
     expect((c.element as SVGElement).style.stroke).toBe('var(--schematic-casing)')
     expect(c.attributes('pointer-events')).toBe('none')
     expect(c.attributes('d')).toBe(D)
@@ -99,9 +110,11 @@ describe('WirePath casing', () => {
 })
 
 describe('WirePath z-order', () => {
-  it('dark: halo, selection, casing, wire, overlay, then the hit stroke', () => {
-    applyTheme({ mode: 'dark', palette: 'blue' })
-    const w = mountWire({ shortCircuit: true, selected: true }, { colour: 'green-yellow' })
+  it('energised: halo, selection, casing, wire, overlay, then the hit stroke', () => {
+    const w = mountWire(
+      { shortCircuit: true, selected: true, energized: true },
+      { colour: 'green-yellow' },
+    )
     const ps = paths(w)
     expect(ps).toHaveLength(6)
     expect(ps[0]!.attributes('stroke')).toBe(SHORT_CIRCUIT_HIGHLIGHT.colour)
@@ -113,14 +126,14 @@ describe('WirePath z-order', () => {
     expect(ps[5]!.attributes('data-testid')).toBe('wire')
   })
 
-  it('the dark-theme casing is drawn at 50 % opacity', () => {
-    applyTheme({ mode: 'dark', palette: 'blue' })
-    const c = casing(mountWire())
-    expect(c.exists()).toBe(true)
-    expect(c.attributes('stroke-opacity')).toBe('0.5')
+  it('the casing is drawn at full opacity in both themes', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      applyTheme({ mode, palette: 'blue' })
+      expect(casing(mountWire({ energized: true })).attributes('stroke-opacity')).toBe('1')
+    }
   })
 
-  it('light: no casing, the order is otherwise the same', () => {
+  it('not energised: no casing, the order is otherwise the same', () => {
     const w = mountWire({ shortCircuit: true, selected: true }, { colour: 'green-yellow' })
     const ps = paths(w)
     expect(ps).toHaveLength(5)
@@ -136,9 +149,9 @@ describe('WirePath z-order', () => {
     expect(ps[0]!.attributes('style')).toContain('--schematic-error')
   })
 
-  it('the halo keeps its fixed domain colour and stays under the casing in a dark theme', () => {
+  it('the halo keeps its fixed domain colour and stays under the casing', () => {
     applyTheme({ mode: 'dark', palette: 'violet' })
-    const ps = paths(mountWire({ shortCircuit: true }))
+    const ps = paths(mountWire({ shortCircuit: true, energized: true }))
     expect(ps[0]!.attributes('stroke')).toBe('#ff00ff')
     expect(ps[1]!.attributes('data-testid')).toBe('wire-casing')
   })

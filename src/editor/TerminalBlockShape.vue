@@ -13,6 +13,8 @@ import { t } from '@/i18n'
 import { usePrint } from './printStyles'
 
 const print = usePrint()
+/** The PE stripes are a thin dashed frame inside the body (half the stripe plus half the body frame stroke). */
+const STRIPE_INSET = 9
 
 /** A rail terminal block: one module wide, contacts in a column, wired from the left or the right. */
 const props = defineProps<{
@@ -63,11 +65,11 @@ const title = computed(() => {
     </rect>
     <rect
       v-if="block.colour === 'green-yellow'"
-      :x="box.x"
-      :y="box.y"
-      :width="box.w"
-      :height="box.h"
-      rx="8"
+      :x="box.x + STRIPE_INSET"
+      :y="box.y + STRIPE_INSET"
+      :width="Math.max(0, box.w - 2 * STRIPE_INSET)"
+      :height="Math.max(0, box.h - 2 * STRIPE_INSET)"
+      rx="2"
       class="stripes"
       v-bind="print?.stripes"
       pointer-events="none"
@@ -133,7 +135,7 @@ const title = computed(() => {
 .stripes {
   fill: none;
   stroke: #f2c200;
-  stroke-width: 40;
+  stroke-width: 12;
   stroke-dasharray: 30 30;
 }
 .bar {

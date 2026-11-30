@@ -33,7 +33,7 @@ export function fullPrintPanel(): PanelContent {
       outputCable(6, [7]),
       { ...outputCable(8, [9]), load: 'lighting', label: 'Світло' },
     ],
-    terminalRow: [rowBlock(50, 0, 4)],
+    terminalRow: [rowBlock(50, 0, 4), { ...rowBlock(52, 4, 2), colour: 'green-yellow' }],
     bottomTerminalRow: [rowBlock(51, 2, 2)],
     rails: [
       rail(
@@ -52,21 +52,28 @@ export function fullPrintPanel(): PanelContent {
           ats(25, 11, 3, { state: 'B' }),
           ats(26, 14, 3, { state: 'off' }),
         ],
-        [block(40, 18, 1, 4)],
+        [block(40, 18, 1, 4), { ...block(42, 20, 1, 3), colour: 'green-yellow' }],
         [busbar(60, 'LN', id(20), 2)],
       ),
       // the newer elements: every device style with a coil and every accessory type and phase variant
-      rail(11, 40, 150, [
-        element(70, 0, 2, 2, { style: 'rcbo', label: 'QFD', marking: 'D1' }),
-        element(71, 2, 2, 2, { style: 'switch', on: false }),
-        coilDevice(72, 4, 1, 2, { label: 'KM1' }),
-        coilDevice(73, 5, 1, 1, { style: 'impulseRelay', on: false }),
-        accessory(74, 6, 'spd', 1, 2, { label: 'FV1' }),
-        accessory(75, 8, 'spd', 3),
-        accessory(76, 12, 'socket', null, 3, { marking: 'XS1' }),
-        accessory(77, 15, 'lamp', 1),
-        accessory(78, 16, 'lamp', 3, 1, { sidesSwapped: true, label: 'HL' }),
-      ]),
+      rail(
+        11,
+        40,
+        150,
+        [
+          element(70, 0, 2, 2, { style: 'rcbo', label: 'QFD', marking: 'D1' }),
+          element(71, 2, 2, 2, { style: 'switch', on: false }),
+          coilDevice(72, 4, 1, 2, { label: 'KM1' }),
+          coilDevice(73, 5, 1, 1, { style: 'impulseRelay', on: false }),
+          accessory(74, 6, 'spd', 1, 2, { label: 'FV1' }),
+          accessory(75, 8, 'spd', 3),
+          accessory(76, 12, 'socket', null, 3, { marking: 'XS1' }),
+          accessory(77, 15, 'lamp', 1),
+          accessory(78, 16, 'lamp', 3, 1, { sidesSwapped: true, label: 'HL' }),
+        ],
+        [],
+        [{ ...busbar(62, 'L', id(70), 2), colour: 'green-yellow' }],
+      ),
       // three-phase: an L3N busbar over 1-, 2-, 3- and 4-pole devices (phase labels on every pole input),
       // a 3-phase voltage relay (three indicators) and a 3-phase ATS (line captions, 8 inputs / 4 outputs)
       rail(

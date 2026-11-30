@@ -821,6 +821,7 @@ const dragHint = computed(() => {
           :d="bendDrag?.id === wire.id ? bendDrag.d : d"
           :selected="selectedId('wire') === wire.id"
           :short-circuit="store.shortCircuitWires.has(wire.id)"
+          :energized="store.energizedWires.has(wire.id)"
           :focused="ctx.focusedWires.value.has(wire.id)"
           :violation="violationIds.has(wire.id)"
           :hit="!translucent"

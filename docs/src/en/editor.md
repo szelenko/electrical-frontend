@@ -10,7 +10,7 @@ The editor opens when you click a panel in the list. Everything you change lives
 2. **Panel heading.** Name, **Rename**, **Delete** (to the trash), **Save**, **Export PDF** and the indicator "All changes saved" / "● Unsaved changes".
 3. **Canvas.** The panel diagram.
 4. **Properties panel.** The form of the selected item; with nothing selected, the panel properties.
-5. **Bottom area.** "Short circuits: N" (or "No short circuits found.") and the **Contents table** button.
+5. **Bottom area.** "Short circuits: N" (or "No short circuits found.") and the **Contents table** button. Short-circuit highlighting and the casing of energised wires update instantly after every change, including toggling a device on or off.
 
 ## Toolbar
 

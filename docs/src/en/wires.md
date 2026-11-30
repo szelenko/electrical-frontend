@@ -26,7 +26,13 @@ On the toolbar set the **Wire colour** and **Wire cross-section, mm²** (1, 1.5,
 4. otherwise the colour of a wire already attached to that terminal;
 5. otherwise the colour from the toolbar.
 
-Wire colours do not depend on the theme and are not used by the short-circuit check. A green-yellow wire is drawn green with a yellow dash pattern. In the dark theme every wire has a thin light casing.
+Wire colours do not depend on the theme and are not used by the short-circuit check. A green-yellow wire is drawn green with a yellow dash pattern. 
+
+## Wire casing means energised
+
+A wire that is connected to an input cable through switched-on devices (transit poles, busbars, terminal bars, an ATS in A or B) is drawn with an opaque **casing** (a thin band around the wire). Behind an off breaker, or behind an ATS in state "0", there is no casing. Input N and PE count as energised too. The casing is light in the dark theme and dark in the light theme.
+
+The casing updates instantly when you toggle a device. If there is a short circuit, the magenta halo is still visible around the casing.
 
 ## Selecting and editing
 

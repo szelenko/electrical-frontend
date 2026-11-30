@@ -10,7 +10,7 @@ The **Export PDF** button in the panel heading opens the **Export to PDF** dialo
 - **Orientation**: **Portrait** or **Landscape**.
 - Under the options the approximate drawing **scale** on the chosen paper is shown.
 
-The PDF always has the light schematic, whatever your theme. The file is named "panel name_dd-mm-yyyy_HH-MM.pdf" and downloaded by the browser; it is not stored on the server.
+The PDF always has the light schematic, whatever your theme; energised wires have the (dark) casing in the PDF too. The file is named "panel name_dd-mm-yyyy_HH-MM.pdf" and downloaded by the browser; it is not stored on the server.
 
 ## Only the saved panel
 
