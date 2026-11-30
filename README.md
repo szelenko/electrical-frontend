@@ -33,6 +33,27 @@ docker build -f kube/Dockerfile --target prod --build-arg VITE_API_URL=https://a
   --build-arg APP_COMMIT=$(git rev-parse --short HEAD) -t electrical-app:prod .
 ```
 
+### In-app user guide (`/help/`)
+
+The user guide is built with MkDocs Material from `docs/` (`docs/mkdocs.yml`, `docs/src/**`, pinned in
+`docs/requirements.lock`). The `docs` stage builds it to `/site`; the `prod` image copies it to `/help/`.
+
+The dev server serves `public/help/`, which is generated (git-ignored) and must be rebuilt after every docs change:
+
+```shell
+docker build -f kube/Dockerfile --target docs-site --output type=local,dest=public/help .
+```
+
+Run from the `frontend/` root (needs BuildKit, `docker buildx`). `docs/` is the only input; `public/help` is excluded from
+the build context (`.dockerignore`) so a stale copy never ends up in `dist/`. The prod image includes `/help/`
+(`/help/index.html`, `/help/en/index.html`); it is checked with `docker build -f kube/Dockerfile --target prod .`.
+
+Headers of the prod nginx (`kube/nginx/default.conf`): `/help/` gets a Content-Security-Policy (no external
+origins; `'unsafe-inline'` because the generated pages carry an inline per-page config). Only `/help/assets/`
+(hashed Material bundles) is cached for a day; `/help/images/` and the pages are `no-cache`. The SPA locations
+get no CSP. The docs Python dependencies are hash-pinned in `docs/requirements.lock` (installed with
+`--require-hashes`), and source maps are removed from `/site`.
+
 ## Values
 
 ```shell
@@ -81,6 +102,7 @@ kubectl exec deployment/electrical-e2e -c playwright -- npx playwright test     
 kubectl exec deployment/electrical-e2e -c playwright -- npx playwright test <path>     # one file
 kubectl exec deployment/electrical-e2e -c playwright -- make e2e                       # same as the first command (Makefile target)
 kubectl exec deployment/electrical-e2e -c playwright -- npx playwright --version       # check version
+kubectl exec deployment/electrical-e2e -c playwright -- npx playwright test -c playwright.screenshots.config.ts   # regenerates the user guide screenshots (docs/src/images/{uk,en}); not part of the default suite (the Makefile target `screenshots` does the same but needs `make`, which the Playwright container lacks)
 ```
 
 Test results and reports are written into the repo through the hostPath mount (`test-results/`,
@@ -124,7 +146,7 @@ kubectl exec deployment/electrical-app -c node -- npm install
 kubectl exec deployment/electrical-app -c node -- make check   # vue-tsc --build, eslint, prettier --check
 kubectl exec deployment/electrical-app -c node -- make fix     # eslint --fix, prettier --write
 kubectl exec deployment/electrical-app -c node -- make test    # vitest run --passWithNoTests
-kubectl exec deployment/electrical-app -c node -- npm run build
+kubectl exec deployment/electrical-app -c node -- npm run build   # type-checks application code only (tsconfig.app.json), then vite build
 ```
 
 Run a single test file: `kubectl exec deployment/electrical-app -c node -- npx vitest run <path>`.
@@ -140,6 +162,25 @@ kubectl exec deployment/electrical-app -c node -- npm run api:types
 
 `package.json` has an `overrides` entry because `openapi-typescript` declares a peer of TypeScript 5 while the project uses 6.
 
+## Help (user guide)
+
+The in-app user guide (uk + en, web edition) is a static MkDocs Material site served at `/help/` of the app
+(`https://app.electrical.local/help/index.html`; English under `/help/en/`). The **?** button in the app bar and the
+`F1` key open it in the current UI language (`src/help.ts`).
+
+- Sources: `docs/mkdocs.yml`, `docs/src/{uk,en}/*.md` (`uk` is the reference), screenshots in
+  `docs/src/images/{uk,en}/*.png`. Pins: `docs/requirements.txt` (top level) and `docs/requirements.lock` (all
+  transitive versions).
+- Build (strict, offline-capable, no external assets): `mkdocs build --strict -f docs/mkdocs.yml -d <out>`. For the
+  dev server copy the result to `public/help/` (git-ignored); the production image builds it in its own stage.
+- Local build with Docker (from `frontend/`; the single canonical command):
+
+  ```shell
+  docker build -f kube/Dockerfile --target docs-site --output type=local,dest=public/help .
+  ```
+
+- Prettier and ESLint ignore `docs/` and `public/help/` (the Markdown uses MkDocs extensions Prettier would mangle).
+
 ## License
 
-Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial use is allowed under that licence. Commercial use requires the author's written permission (contact via the GitHub profile https://github.com/SZelenko).
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial use is allowed under that licence. Commercial use requires the author's written permission (contact via the GitHub profile https://github.com/szelenko).

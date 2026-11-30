@@ -1,0 +1,103 @@
+site_name: Electrical
+site_description: User guide of the Electrical panel builder (web edition) / Посібник користувача конструктора електрощитів (вебверсія)
+# empty on purpose: the guide is served at /help/ of the app and uses relative links only
+site_url: ""
+docs_dir: src
+strict: true
+use_directory_urls: false
+
+validation:
+  links:
+    anchors: warn
+    not_found: warn
+    absolute_links: warn
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+
+theme:
+  name: material
+  # no Google Fonts: the system font stack keeps the site free of external requests
+  font: false
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+
+copyright: Electrical, PolyForm Noncommercial 1.0.0
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.keys
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: folder
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: uk
+          default: true
+          name: Українська
+          build: true
+          site_name: Electrical
+        - locale: en
+          name: English
+          build: true
+          site_name: Electrical
+          nav_translations:
+            Початок: Getting started
+            Щити: Panels
+            Редактор: Editor
+            Довідка: Reference
+
+nav:
+  - index.md
+  - Початок:
+      - account.md
+      - quick-start.md
+  - Щити:
+      - panels.md
+      - saving.md
+      - pdf-export.md
+  - Редактор:
+      - editor.md
+      - rails-elements.md
+      - terminal-blocks.md
+      - busbars.md
+      - cables.md
+      - wires.md
+      - short-circuit.md
+  - Довідка:
+      - settings.md
+      - shortcuts.md
+      - faq.md
+      - license.md
+
+extra:
+  generator: false

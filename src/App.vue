@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useDisplay } from 'vuetify'
-import { mdiViewDashboardOutline } from '@mdi/js'
+import { mdiHelpCircleOutline, mdiViewDashboardOutline } from '@mdi/js'
 import AppFooter from '@/components/AppFooter.vue'
 import AppearanceMenu from '@/components/AppearanceMenu.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { localeNotSaved } from '@/composables/localeNotice'
 import { useAppTheme } from '@/composables/useAppTheme'
-import { t } from '@/i18n'
+import { openHelp } from '@/help'
+import { i18n, t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -16,6 +17,19 @@ const route = useRoute()
 const { notSaved: themeNotSaved } = useAppTheme()
 const { smAndDown } = useDisplay()
 const showMyPanels = computed(() => auth.isAuthenticated && route.name !== 'home')
+
+function showHelp() {
+  openHelp(i18n.global.locale.value)
+}
+
+/** F1 opens the user guide instead of the browser's own help; it has no text meaning, so it works everywhere. */
+function onKeydown(e: KeyboardEvent) {
+  if (e.key !== 'F1' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+  e.preventDefault()
+  if (!e.repeat) showHelp()
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -38,6 +52,14 @@ const showMyPanels = computed(() => auth.isAuthenticated && route.name !== 'home
       <v-spacer />
       <!-- editor views teleport their actions here -->
       <div id="app-header-actions" class="header-actions-slot"></div>
+      <v-btn
+        :icon="mdiHelpCircleOutline"
+        variant="text"
+        :title="t('help.open')"
+        :aria-label="t('help.open')"
+        data-testid="help-button"
+        @click="showHelp"
+      />
       <LanguageSwitcher />
       <AppearanceMenu />
     </v-app-bar>

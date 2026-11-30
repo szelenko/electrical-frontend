@@ -2,6 +2,7 @@ node_modules
 dist
 values.yaml
 kube/chart
+public/help
 *.local
 .env.*.local
 coverage

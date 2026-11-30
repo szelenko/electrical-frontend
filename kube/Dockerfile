@@ -42,10 +42,40 @@ ARG APP_COMMIT=
 ENV APP_COMMIT=$APP_COMMIT
 RUN npm run build
 
-# ---------- prod: dist/ served by unprivileged nginx (non-root, port 8080) ----------
+# ---------- docs: in-app user guide (MkDocs Material) built to /site, only docs/ is copied ----------
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS docs
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+RUN useradd --system --uid 10001 --no-create-home docs \
+ && mkdir /site \
+ && chown docs:docs /site
+
+WORKDIR /app
+
+# Requirements first, so the dependency layer is cached until the lock file changes
+COPY docs/requirements.lock docs/requirements.lock
+RUN pip install --no-cache-dir --no-deps --require-hashes --root-user-action=ignore -r docs/requirements.lock
+
+COPY --chown=docs:docs docs/ docs/
+
+USER docs
+
+# Source maps are not needed in the served site
+RUN python -m mkdocs build --strict -f docs/mkdocs.yml -d /site \
+ && find /site -name '*.map' -delete
+
+# ---------- docs-site: only the built help, for `--output type=local,dest=public/help` (dev server) ----------
+FROM scratch AS docs-site
+
+COPY --from=docs /site /
+
+# ---------- prod: dist/ and /help/ served by unprivileged nginx (non-root, port 8080) ----------
 FROM nginxinc/nginx-unprivileged:1.30-alpine AS prod
 
 COPY kube/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=docs /site /usr/share/nginx/html/help
 
 EXPOSE 8080

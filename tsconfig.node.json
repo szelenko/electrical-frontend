@@ -7,7 +7,9 @@
     "vitest.config.*",
     "cypress.config.*",
     "playwright.config.*",
+    "playwright.screenshots.config.*",
     "e2e/**/*",
+    "e2e-screenshots/**/*",
     "eslint.config.*"
   ],
   "compilerOptions": {
@@ -19,6 +21,10 @@
 
     // Include Node.js types and avoid accidentally including other `@types/*` packages.
     "types": ["node"],
+
+    // The screenshot scenes reuse the domain builders, which import `@/…` (type-only) modules.
+    "paths": { "@/*": ["./src/*"] },
+    "resolveJsonModule": true,
 
     // Disable emitting output during `vue-tsc --build`, which is used for type-checking only.
     "noEmit": true,

@@ -15,3 +15,7 @@ blob-report/
 .env
 .env.dev
 .env.test
+
+# user guide: generated site copy for the dev server and local build output
+/public/help/
+/docs/site/

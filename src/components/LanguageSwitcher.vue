@@ -40,4 +40,10 @@ async function onChange(value: unknown) {
 .locale-select {
   flex: 0 0 10.5rem;
 }
+@media (max-width: 1399px) {
+  /* the editor toolbar sits in the app bar from lg: make room for the help button */
+  .locale-select {
+    flex-basis: 9rem;
+  }
+}
 </style>

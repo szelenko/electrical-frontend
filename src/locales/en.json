@@ -4,6 +4,9 @@
     "localeNotSaved": "Could not save the language to your profile; it may revert after you sign in again.",
     "themeNotSaved": "Could not save the theme to your profile — the previous one may return after your next sign-in."
   },
+  "help": {
+    "open": "Help (F1)"
+  },
   "appearance": {
     "title": "Appearance",
     "mode": "Mode",
