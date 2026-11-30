@@ -18,6 +18,7 @@ validation:
 
 theme:
   name: material
+  favicon: images/favicon.svg
   # no Google Fonts: the system font stack keeps the site free of external requests
   font: false
   palette:

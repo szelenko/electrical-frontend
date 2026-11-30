@@ -19,6 +19,6 @@ The default is System and the blue palette. The choice is remembered in the brow
 
 ## Application version
 
-At the bottom of every page a footer shows the version ("Electrical v1.2.0 (commit)") and, when the server is reachable, the API version. Quote them when reporting a problem.
+At the bottom of every page a footer shows the version ("Electrical v1.2.1 (commit)") and, when the server is reachable, the API version. Quote them when reporting a problem.
 
 ![Footer with the version](../images/en/footer.png){ loading=lazy }

@@ -179,6 +179,7 @@ The in-app user guide (uk + en, web edition) is a static MkDocs Material site se
   docker build -f kube/Dockerfile --target docs-site --output type=local,dest=public/help .
   ```
 
+- `docs/src/images/favicon.svg` (the help site favicon, `theme.favicon`) must stay identical to `public/favicon.svg`: both are the small glyph of the app icon.
 - Prettier and ESLint ignore `docs/` and `public/help/` (the Markdown uses MkDocs extensions Prettier would mangle).
 
 ## License
