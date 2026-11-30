@@ -1,5 +1,8 @@
 import { apiRequest } from './client'
-import type { components } from './schema'
+import { ApiError } from './problem'
+import { filenameFromDisposition } from './pdf'
+import type { components, paths } from './schema'
+import type { ViolationInfo } from '@/domain/violation'
 import {
   CABLE_SIDES,
   OUTPUT_LOADS,
@@ -460,6 +463,111 @@ export function parseCollection(data: unknown): PanelPage {
 
 const enc = encodeURIComponent
 
+/** Server limit of a panel file (`POST /panels/import`). */
+export const IMPORT_MAX_BYTES = 6 * 1024 * 1024
+
+/** Server limit of a bulk import archive (`POST /panels/import` with `application/zip`). */
+export const IMPORT_ARCHIVE_MAX_BYTES = 50 * 1024 * 1024
+
+type BulkImportBody =
+  paths['/api/v1/panels/import']['post']['responses'][200]['content']['application/json']
+type BulkImportApiItem = BulkImportBody['results'][number]
+type ImportedApiItem = Extract<BulkImportApiItem, { status: 'imported' }>
+type FailedApiItem = Extract<BulkImportApiItem, { status: 'failed' }>
+
+/** A violation as the API reports it (the generated `parameters` type is `Record<string, never>`: widened here). */
+export type ImportViolation = Omit<FailedApiItem['violations'][number], 'parameters'> & {
+  parameters?: ViolationInfo['parameters']
+  /** Id of the offending panel item, if it has one. */
+  id?: string
+}
+
+export type BulkImportedItem = Omit<ImportedApiItem, 'panel'> & {
+  panel: Pick<ImportedApiItem['panel'], 'id' | 'name' | 'version' | 'shortCircuitCount'>
+}
+export type BulkFailedItem = Omit<FailedApiItem, 'violations'> & { violations: ImportViolation[] }
+/** An item of an unexpected shape: reported as failed, never thrown. */
+export interface BulkMalformedItem {
+  file: string
+  status: 'malformed'
+}
+export type BulkImportResultItem = BulkImportedItem | BulkFailedItem | BulkMalformedItem
+
+export interface BulkImportResult {
+  imported: number
+  failed: number
+  results: BulkImportResultItem[]
+}
+
+function parseViolation(raw: unknown): ImportViolation | null {
+  if (!isRecord(raw) || typeof raw.code !== 'string' || typeof raw.message !== 'string') return null
+  const { parameters } = raw
+  return {
+    code: raw.code,
+    message: raw.message,
+    propertyPath: typeof raw.propertyPath === 'string' ? raw.propertyPath : '',
+    ...(Array.isArray(parameters) || isRecord(parameters)
+      ? { parameters: parameters as ViolationInfo['parameters'] }
+      : {}),
+    ...(typeof raw.id === 'string' ? { id: raw.id } : {}),
+  }
+}
+
+function parseBulkItem(raw: unknown): BulkImportResultItem {
+  const file = isRecord(raw) && typeof raw.file === 'string' ? raw.file : ''
+  const malformed: BulkMalformedItem = { file, status: 'malformed' }
+  if (!isRecord(raw) || file === '') return malformed
+  if (raw.status === 'imported') {
+    const p = raw.panel
+    if (
+      !isRecord(p) ||
+      typeof p.id !== 'string' ||
+      typeof p.name !== 'string' ||
+      typeof p.version !== 'number' ||
+      typeof p.shortCircuitCount !== 'number'
+    ) {
+      return malformed
+    }
+    return {
+      file,
+      status: 'imported',
+      panel: { id: p.id, name: p.name, version: p.version, shortCircuitCount: p.shortCircuitCount },
+    }
+  }
+  if (raw.status === 'failed' && Array.isArray(raw.violations)) {
+    const violations = raw.violations.map(parseViolation)
+    if (violations.every((v) => v !== null)) {
+      // the server lists at most 20 violations and reports the total separately
+      const total = typeof raw.violationCount === 'number' ? raw.violationCount : violations.length
+      return {
+        file,
+        status: 'failed',
+        violations,
+        violationCount: Math.max(total, violations.length),
+      }
+    }
+  }
+  return malformed
+}
+
+/** Reads the 200 body of the bulk import; a malformed item is marked, a malformed body is an invalid payload. */
+export function parseBulkImportResult(data: unknown): BulkImportResult {
+  if (!isRecord(data) || !Array.isArray(data.results)) throw new InvalidPayloadError('results')
+  const results = data.results.map(parseBulkItem)
+  const imported = results.filter((r) => r.status === 'imported').length
+  return { imported, failed: results.length - imported, results }
+}
+
+export interface PanelArchive extends PanelFile {
+  /** Panels left out because they use the old layout (`X-Panels-Skipped`). */
+  skipped: number
+}
+
+export interface PanelFile {
+  blob: Blob
+  filename: string
+}
+
 export const panelsApi = {
   async list(page: number): Promise<PanelPage> {
     const { data } = await apiRequest<unknown>(`/panels?page=${page}`, { accept: LD })
@@ -479,6 +587,68 @@ export const panelsApi = {
       contentType: LD,
     })
     return normalizePanel(data)
+  },
+
+  /** Downloads the SAVED panel as an exchange file; `version` (optional) must equal the stored one (else 409); 422 `export.*` violations, 404. */
+  async exportFile(id: string, fallbackName = 'panel', version?: number): Promise<PanelFile> {
+    const query = version === undefined ? '' : `?version=${version}`
+    const { data, headers } = await apiRequest<Blob>(`/panels/${enc(id)}/export${query}`, {
+      accept: 'application/json',
+      responseType: 'blob',
+    })
+    return {
+      blob: data,
+      filename: filenameFromDisposition(
+        headers?.get('Content-Disposition') ?? null,
+        `${fallbackName}.json`,
+      ),
+    }
+  },
+
+  /** Creates a NEW panel from a panel file (raw body); 413 / 415, 422 `import.*` and content violations. */
+  async importFile(file: File, locale: string): Promise<Panel> {
+    if (file.size > IMPORT_MAX_BYTES) {
+      // the same answer the server would give, without uploading the file first
+      throw new ApiError({ status: 413, type: 'unknown', message: 'Request body too large' })
+    }
+    const { data } = await apiRequest<Schemas['Panel']>('/panels/import', {
+      method: 'POST',
+      rawBody: file, // the raw bytes: the server validates the encoding itself
+      contentType: 'application/json',
+      accept: LD,
+      acceptLanguage: locale,
+    })
+    return normalizePanel(data)
+  },
+
+  /** Downloads every active panel as a zip; 422 `export.nothing_to_export`, 401, 429. */
+  async exportAll(
+    fallbackName = `electrical-panels-${new Date().toISOString().slice(0, 10)}.zip`,
+  ): Promise<PanelArchive> {
+    const { data, headers } = await apiRequest<Blob>('/panels/export', {
+      accept: 'application/zip, application/problem+json',
+      responseType: 'blob',
+    })
+    const skipped = Number(headers?.get('X-Panels-Skipped') ?? 0)
+    return {
+      blob: data,
+      filename: filenameFromDisposition(headers?.get('Content-Disposition') ?? null, fallbackName),
+      skipped: Number.isInteger(skipped) && skipped > 0 ? skipped : 0,
+    }
+  },
+
+  /** Imports every panel file of a zip (raw body, ≤ 50 MiB); 413, 422 archive-level `import.*`. */
+  async importArchive(file: File, locale: string): Promise<BulkImportResult> {
+    if (file.size > IMPORT_ARCHIVE_MAX_BYTES) {
+      throw new ApiError({ status: 413, type: 'unknown', message: 'Request body too large' })
+    }
+    const { data } = await apiRequest<unknown>('/panels/import', {
+      method: 'POST',
+      rawBody: file,
+      contentType: 'application/zip',
+      acceptLanguage: locale,
+    })
+    return parseBulkImportResult(data)
   },
 
   async get(id: string): Promise<Panel> {

@@ -245,6 +245,48 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/panels/export': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Exports all the caller's ACTIVE panels (trash excluded) as one ZIP of panel files.
+     * @description One entry per panel at the archive root: exactly the bytes of the single export (`GET /panels/{id}/export`), named `<panel name>.json` (the name sanitised like the single export's file name, Cyrillic kept; UTF-8 entry names with the ZIP UTF-8 flag; a name equal to an earlier one ignoring case gets ` (2)`, ` (3)`, ... before `.json`). Panels whose layout cannot be written as format 1 (`layoutVersion` other than 2) are skipped; their number is the `X-Panels-Skipped` header (always present, may be `0`; exposed through CORS). No exportable panel (none, or all skipped) is 422 `export.nothing_to_export` (propertyPath ""). 200 is `application/zip` with `Content-Disposition: attachment; filename="electrical-panels-<YYYY-MM-DD>.zip"` (UTC date), `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`. The archive is built in a temporary file and streamed; it is never stored. Own rate limit: 5 per minute per user (429 with `Retry-After`). The archive is built panel by panel with bounded memory.
+     */
+    get: operations['api_panelsexport_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/panels/import': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Creates a NEW panel from a panel file of the offline (Java) edition (format version 1), or NEW panels from a ZIP of such files.
+     * @description **Bulk import** (`Content-Type: application/zip` or `application/x-zip-compressed`, at most 50 MiB; larger is 413 `payload_too_large`, checked on `Content-Length` and on the bytes read): the archive must be a valid ZIP using only STORE / DEFLATE entries (else 422 `import.invalid_archive`). Only regular-file entries ending in `.json` (case-insensitive) at any depth are considered; the entry's base name is the reported `file`; an entry with a path segment (other than `.`) that starts with `.` or equals `__MACOSX` is ignored. More than 5000 records in the archive, or more than 500 `.json` entries: 422 `import.too_many_files` (`max`: 500); an entry above 6 MiB or more than 200 MiB in total, counted on the really decompressed bytes (not the headers): 422 `import.archive_too_large` (`max`: the violated limit in bytes); none: 422 `import.empty_archive`. These archive-level checks run before anything is created. Then every entry is imported in archive order, each in its own transaction, exactly like a single file (same strict reading, name suffix incl. panels imported earlier from the same archive, new ids, validation, `Accept-Language`); **guards**: its own rate limit (3 archives per 10 minutes per user, not the saving limit), one archive import at a time per user and at most 2 at once across all users (429 `rate_limited` with `Retry-After`). A refused file does not stop the others. The response is **200** `application/json` `{imported, failed, results: [{file, status: "imported", panel: {id, name, version, shortCircuitCount}} | {file, status: "failed", violations: [{code, message, propertyPath, parameters}]}]}`; the violations are those a single import returns in its 422, at most 20 per file (`violationCount` is the total). A failure of one file never fails the request: a name taken by a concurrent create/rename is retried once, then reported as `import.name_conflict`; a database failure as `import.not_processed`. No new file is started after about 90 seconds; the files not reached are reported as `import.not_processed` (import them again).
+     *
+     *     **Single file** (`Content-Type: application/json`): The body is the raw file (`Content-Type: application/json`, at most 6 MiB, nesting at most 32 levels; larger is 413 `payload_too_large`). It is read strictly: unknown properties, duplicate keys, decimals and exponents, wrong types and unknown values are rejected. The panel gets a new id, every content id is regenerated (references rewritten), `layoutVersion` 2; the content is validated like a save (violations: 422, nothing is created); short circuits are allowed and returned as `shortCircuits`. A name taken by an active panel gets the suffix `(імпорт)` (`Accept-Language: en` → `(imported)`), then `(імпорт) 2`, ..., truncated to 100 characters. Structure errors are 422 with one violation (`propertyPath` is the path in the file, e.g. `content.rails[0].id`): `import.invalid_json`, `import.unsupported_version`, `import.newer_version`, `import.invalid_type` (`expected`), `import.missing_property`, `import.unknown_property` (a long member name is cut to 60 characters in the path), `import.invalid_number`, `import.invalid_value`; a name or content error uses the usual codes (`name.*`, `rails.too_many`, ...). Content violations are stated in the FILE's terms: `propertyPath` uses the file keys and `min`/`max` the file units, i.e. `content.inputCables[i].voltageTenths` (tenths of a V), `.frequencyHundredths` (hundredths of a Hz), `.crossSectionHundredths` (hundredths of a mm²), `content.rails[i].spacingTenths` (tenths of a mm) and `content.wires[i].bends[k].x|y` (tenths of a mm); all other paths are identical in both models. A name taken by a concurrent create/rename while importing is 409 `panel_name_conflict`. The file `id`, `createdAt`, `updatedAt` and `trashedAt` are validated but not used.
+     */
+    post: operations['api_panelsimport_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/panels/trash': {
     parameters: {
       query?: never
@@ -306,6 +348,26 @@ export interface paths {
      * @description Replaces the whole content of an active panel; a stale version gets 409.
      */
     put: operations['api_panels_idcontent_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/panels/{id}/export': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Exports the saved panel (active or trashed) as a file in the offline (Java) edition's format, version 1.
+     * @description The file holds only the saved state. The optional query parameter `version` is the version the client expects: when it differs from the stored one the response is 409 (`panel_version_conflict`, like the PDF export); without it the stored state is exported. A panel whose layout is not the one format 1 implies (`layoutVersion` 2; i.e. a legacy `layoutVersion = 1` panel) is refused with 422 `export.layout_outdated` (propertyPath ""; open and save it in the editor first). A `version` that is not a non-negative integer is 422 `value.invalid_type` (propertyPath `version`). The file is always an active panel (no `trashedAt`), carries no `layoutVersion`, and holds integers only (tenths of a mm / volt, hundredths of a Hz / mm²). 200 is `application/json` with `Content-Disposition: attachment; filename="<name>.json"; filename*=UTF-8''<name>.json`. A state the format cannot hold is 422 `export.unrepresentable` (not reachable for saved panels).
+     */
+    get: operations['api_panels_idexport_get']
+    put?: never
     post?: never
     delete?: never
     options?: never
@@ -1890,6 +1952,230 @@ export interface operations {
       }
     }
   }
+  api_panelsexport_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The ZIP archive of panel files. */
+      200: {
+        headers: {
+          /** @description `attachment; filename="electrical-panels-<YYYY-MM-DD>.zip"` (UTC date). */
+          'Content-Disposition'?: string
+          /** @description Number of panels left out because their layout is not the one format 1 implies (0 when none). */
+          'X-Panels-Skipped'?: number
+          [name: string]: unknown
+        }
+        content: {
+          'application/zip': string
+        }
+      }
+      /** @description Panel resource */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Missing, expired or invalid token. */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description Validation failed. */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ViolationProblem']
+        }
+      }
+      /** @description `rate_limited`; see `Retry-After`. */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  api_panelsimport_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** @description The panel file (`application/json`), or a ZIP archive of panel files (`application/zip` / `application/x-zip-compressed`, bulk import). */
+    requestBody: {
+      content: {
+        'application/zip': string
+        'application/json': {
+          /** @enum {integer} */
+          formatVersion: 1
+          /** @description Ignored. */
+          id: string
+          name: string
+          /** @description UTC ISO-8601, whole seconds, e.g. 2026-11-29T10:15:30Z. Ignored. */
+          createdAt: string
+          /** @description Same format. Ignored. */
+          updatedAt: string
+          /** @description Optional, same format. Ignored (the panel is created active). */
+          trashedAt?: string
+          /** @description Panel content as in the offline edition (no `layoutVersion`; integer-scaled numbers). */
+          content: Record<string, never>
+        }
+      }
+    }
+    responses: {
+      /** @description Bulk import (ZIP): the per-file report. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            imported: number
+            failed: number
+            results: (
+              | {
+                  file: string
+                  /** @enum {string} */
+                  status: 'imported'
+                  panel: {
+                    /** Format: uuid */
+                    id: string
+                    name: string
+                    version: number
+                    shortCircuitCount: number
+                  }
+                }
+              | {
+                  file: string
+                  /** @enum {string} */
+                  status: 'failed'
+                  /** @description The total number of violations; `violations` holds the first 20. */
+                  violationCount: number
+                  violations: {
+                    code: string
+                    message: string
+                    propertyPath: string
+                    parameters: Record<string, never>
+                    /** @description The id of the offending item, when it has one. */
+                    id?: string
+                  }[]
+                }
+            )[]
+          }
+        }
+      }
+      /** @description Single file: the created panel with its content and short-circuit warnings. */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Panel.jsonld']
+          'application/json': components['schemas']['Panel']
+        }
+      }
+      /** @description Invalid input */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description Missing, expired or invalid token. */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description Single file: `panel_name_conflict`: the name was taken by a concurrent request; retry the import. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `payload_too_large`: a JSON file is larger than 6 MiB, an archive larger than 50 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The body is neither `application/json` nor `application/zip`. */
+      415: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation failed. */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ViolationProblem']
+        }
+      }
+      /** @description `rate_limited`; see `Retry-After` (single file: saving limit; archive: the archive limit, another archive import of the user running, or no free global slot). */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
   api_panelstrash_get_collection: {
     parameters: {
       query?: {
@@ -2158,6 +2444,87 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['ViolationProblem']
         }
+      }
+    }
+  }
+  api_panels_idexport_get: {
+    parameters: {
+      query?: {
+        /** @description Optional: the panel version the client expects; a different stored version is 409. */
+        version?: number
+      }
+      header?: never
+      path: {
+        /** @description Panel identifier */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The panel file. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': Record<string, never>
+        }
+      }
+      /** @description Panel resource */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Missing, expired or invalid token. */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description The panel does not exist or belongs to someone else. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `panel_version_conflict`: the `version` parameter differs from the stored version (the current one is in the problem). */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation failed. */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ViolationProblem']
+        }
+      }
+      /** @description `rate_limited`; see `Retry-After`. */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
     }
   }

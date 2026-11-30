@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { mdiExport } from '@mdi/js'
 import PanelNameForm from '@/components/PanelNameForm.vue'
 import PanelPagination from '@/components/PanelPagination.vue'
+import { usePanelFileExport } from '@/composables/panelFile'
 import { useAsyncForm } from '@/composables/useAsyncForm'
 import { useLocale } from '@/composables/useLocale'
 import { formatDateTime } from '@/domain/panelContent'
@@ -11,6 +13,7 @@ import { usePanelsStore } from '@/stores/panels'
 const panels = usePanelsStore()
 const { locale } = useLocale()
 const { pending, error, message, run } = useAsyncForm()
+const { busyId, notice: exportNotice, errors: exportErrors, exportPanel } = usePanelFileExport()
 const loaded = ref(false)
 const renamingId = ref<string | null>(null)
 
@@ -52,6 +55,28 @@ function removePermanently(id: string, name: string) {
       >
     </v-alert>
 
+    <v-alert
+      v-if="exportNotice"
+      type="success"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+      role="status"
+    >
+      {{ exportNotice }}
+    </v-alert>
+    <v-alert
+      v-if="exportErrors.length > 0"
+      type="error"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+    >
+      <ul>
+        <li v-for="(line, i) in exportErrors" :key="i">{{ line }}</li>
+      </ul>
+    </v-alert>
+
     <p v-if="!loaded && pending">{{ t('common.loading') }}</p>
     <p v-else-if="loaded && panels.trashItems.length === 0 && !message">
       {{ t('panels.trash.empty') }}
@@ -76,6 +101,15 @@ function removePermanently(id: string, name: string) {
           <span class="d-flex flex-wrap ga-2 align-center ms-auto">
             <v-btn type="button" :disabled="pending" @click="restore(panel.id)">
               {{ t('panels.trash.restore') }}
+            </v-btn>
+            <v-btn
+              type="button"
+              :prepend-icon="mdiExport"
+              :loading="busyId === panel.id"
+              :disabled="busyId !== null"
+              @click="exportPanel(panel.id, panel.name, true)"
+            >
+              {{ t('panels.file.export') }}
             </v-btn>
             <v-btn type="button" @click="renamingId = panel.id">
               {{ t('common.rename') }}

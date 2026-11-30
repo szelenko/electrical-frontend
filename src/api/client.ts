@@ -36,11 +36,13 @@ export interface ApiResponse<T> {
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
-  /** An already serialised JSON body (sent as is; takes the place of `body`). */
-  rawBody?: string
+  /** An already serialised JSON body (a string or the raw bytes of a file, sent as is; takes the place of `body`). */
+  rawBody?: string | Blob
   contentType?: string
   /** Value of the `Accept` header; defaults to `application/json`. */
   accept?: string
+  /** Value of the `Accept-Language` header (the server localises some generated texts). */
+  acceptLanguage?: string
   /** `blob`: a successful body is returned as a `Blob` (file download); errors are still problems. */
   responseType?: 'json' | 'blob'
   /** Public endpoint: never sends the bearer token and never triggers a refresh. */
@@ -63,6 +65,7 @@ function normalizeOptions(path: string, options: RequestOptions): RequestOptions
 async function send<T>(path: string, options: RequestOptions): Promise<ApiResponse<T>> {
   const auth = isAuthPath(path)
   const headers: Record<string, string> = { Accept: options.accept ?? 'application/json' }
+  if (options.acceptLanguage !== undefined) headers['Accept-Language'] = options.acceptLanguage
   if (options.body !== undefined || options.rawBody !== undefined)
     headers['Content-Type'] = options.contentType ?? 'application/json'
   const token = hooks.getToken()

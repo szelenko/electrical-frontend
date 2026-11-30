@@ -168,6 +168,35 @@
       "foundShortCircuits": "Short circuits found: {n}",
       "group": "Group {n}: sources — {sources}; wires — {wires}",
       "noWires": "none"
+    },
+    "file": {
+      "import": "Import from file",
+      "importHint": "A panel file in JSON format or a .zip archive (for example \"Export all\" from the desktop app); you can select several files; for many files a .zip archive is better.",
+      "exportAll": "Export all",
+      "exportedAll": "Archive \"{name}\" saved.",
+      "skipped": "{n} panel was not exported: it uses the old layout — open and save it. | {n} panels were not exported: they use the old layout — open and save them.",
+      "exportAllFailed": "The panels could not be exported:",
+      "summary": "Imported: {imported}, failed: {failed}",
+      "importedEntry": "{file} → \"{name}\"",
+      "importedEntryShortCircuits": "{file} → \"{name}\" (short circuits found: {n})",
+      "failedEntry": "{file}:",
+      "sizeMiB": "{size} MiB",
+      "tooLargeBulk": "The archive is too large (50 MiB at most).",
+      "importing": "Importing… {done} / {total}",
+      "archiveInterrupted": "Import interrupted; panels imported before the conflict were kept — see the list.",
+      "moreViolations": "…and {n} more error | …and {n} more errors",
+      "showImported": "Imported panels: {n}",
+      "imported": "Panel \"{name}\" imported.",
+      "importedShortCircuits": "Panel \"{name}\" imported. Warning: short circuits found: {n}.",
+      "open": "Open",
+      "export": "Export",
+      "exported": "File \"{name}\" saved.",
+      "tooLarge": "The file is too large (6 MiB at most).",
+      "unsupportedType": "Unsupported file type: JSON is required.",
+      "unsupportedName": "Unsupported file type: .json or .zip is required.",
+      "outdatedTrashed": "The trashed panel uses the old layout. Restore and save it in the editor to export.",
+      "importFailed": "The file could not be imported:",
+      "exportFailed": "The panel could not be exported:"
     }
   },
   "editor": {
@@ -470,7 +499,18 @@
       "widthPoles": "{poles}P, {n} mod.",
       "widthThreePhase": "3 phases, {n} mod."
     },
-    "busbarRephased": "The phases of the poles under the busbar may be re-assigned."
+    "busbarRephased": "The phases of the poles under the busbar may be re-assigned.",
+    "exportFile": {
+      "button": "Export to file",
+      "title": "Export to file",
+      "unsaved": "There are unsaved changes. The file contains only the saved version of the panel.",
+      "outdated": "The saved panel uses the old layout. Save it to export.",
+      "outdatedReadOnly": "This trashed panel is stored with the old layout. Restore and save it to be able to export.",
+      "saveAndExport": "Save and export",
+      "exportSaved": "Export the saved version",
+      "export": "Export",
+      "saveFailed": "The changes could not be saved, the export was cancelled."
+    }
   },
   "props": {
     "ariaLabel": "Selection properties",
@@ -620,6 +660,13 @@
     "rowTitle": {
       "top": "Top terminal row",
       "bottom": "Bottom terminal row"
+    },
+    "jsonType": {
+      "object": "object",
+      "array": "array",
+      "string": "string",
+      "integer": "integer",
+      "boolean": "boolean"
     },
     "rowIn": {
       "top": "top",
@@ -814,6 +861,27 @@
       "state_forbidden": "An accessory has no state.",
       "style_forbidden": "An accessory has no style.",
       "poles_forbidden": "An accessory has no poles."
+    },
+    "import": {
+      "invalid_json": "The file is not valid JSON.",
+      "unsupported_version": "Unsupported file version (supported: {supported}).",
+      "newer_version": "The file was created by a newer version of the app (supported: {supported}).",
+      "invalid_type": "Wrong value type (expected: {expected}).",
+      "missing_property": "A required property is missing.",
+      "unknown_property": "Unknown property.",
+      "invalid_number": "Invalid number.",
+      "invalid_value": "Invalid value.",
+      "invalid_archive": "The file is not a valid .zip archive.",
+      "too_many_files": "The archive contains too many files (at most {max}).",
+      "archive_too_large": "The archive or one of its files is too large when unpacked (limit {max}).",
+      "empty_archive": "The archive contains no panel files.",
+      "name_conflict": "A panel with this name was created at the same time; import the file again.",
+      "not_processed": "Not imported: the archive took too long to process; import this file again."
+    },
+    "export": {
+      "layout_outdated": "The panel uses the old layout; open and save it in the editor before exporting.",
+      "unrepresentable": "The panel cannot be represented in the file format.",
+      "nothing_to_export": "There are no panels to export."
     }
   },
   "errors": {

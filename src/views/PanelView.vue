@@ -12,6 +12,7 @@ import { describeShortCircuit } from '@/domain/panelContent'
 import { violationText } from '@/domain/violation'
 import EditorToolbar from '@/editor/EditorToolbar.vue'
 import HeaderActions from '@/editor/HeaderActions.vue'
+import ExportFileButton from '@/editor/ExportFileButton.vue'
 import ExportPdfDialog from '@/editor/ExportPdfDialog.vue'
 import PanelCanvas from '@/editor/PanelCanvas.vue'
 import PropertiesPanel from '@/editor/PropertiesPanel.vue'
@@ -129,7 +130,7 @@ async function save() {
   }
 }
 
-/** The PDF export found the saved version stale: the usual conflict flow. */
+/** The PDF / file export found the saved version stale: the usual conflict flow. */
 function onExportConflict(currentVersion: number | null) {
   editor.markConflict(currentVersion)
   conflictAcknowledged.value = false
@@ -234,6 +235,7 @@ const errorText = computed(() => {
           <v-btn type="button" class="export-pdf" @click="exporting = true">
             {{ t('editor.export.button') }}
           </v-btn>
+          <ExportFileButton @conflict="onExportConflict" />
           <span
             v-if="!editor.deletedAt"
             class="dirty text-medium-emphasis"

@@ -86,6 +86,7 @@ nav:
       - panels.md
       - saving.md
       - pdf-export.md
+      - file-exchange.md
   - Редактор:
       - editor.md
       - rails-elements.md
