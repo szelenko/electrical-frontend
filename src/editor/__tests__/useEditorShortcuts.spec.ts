@@ -88,6 +88,51 @@ describe('editor keyboard shortcuts', () => {
     expect(store.content).toBe(edited)
   })
 
+  describe('on a non-Latin or remapped layout', () => {
+    async function edited() {
+      const m = await mountEditor(base)
+      m.store.apply(updateInputCable(id(1), { voltage: 400 }), 'editor.history.addRail')
+      return m.store
+    }
+
+    it('Ctrl+Z undoes on a Cyrillic layout (key "я", physical KeyZ)', async () => {
+      const store = await edited()
+      expect(key({ key: 'я', code: 'KeyZ', ctrlKey: true }).defaultPrevented).toBe(true)
+      expect(store.dirty).toBe(false)
+    })
+
+    it('Ctrl+Shift+Z and Ctrl+Y redo on a Cyrillic layout (Y is "н")', async () => {
+      const store = await edited()
+      key({ key: 'я', code: 'KeyZ', ctrlKey: true })
+      key({ key: 'Я', code: 'KeyZ', ctrlKey: true, shiftKey: true })
+      expect(store.dirty).toBe(true)
+      key({ key: 'я', code: 'KeyZ', ctrlKey: true })
+      key({ key: 'н', code: 'KeyY', ctrlKey: true })
+      expect(store.dirty).toBe(true)
+    })
+
+    it('follows the printed Latin letter on AZERTY (Z is on the physical KeyW)', async () => {
+      const store = await edited()
+      key({ key: 'z', code: 'KeyW', ctrlKey: true })
+      expect(store.dirty).toBe(false)
+    })
+
+    it('does not undo for another physical key printing a different letter', async () => {
+      const store = await edited()
+      key({ key: 'x', code: 'KeyX', ctrlKey: true })
+      key({ key: 'ч', code: 'KeyX', ctrlKey: true })
+      expect(store.dirty).toBe(true)
+    })
+
+    it('still ignores the shortcut in a text field on a Cyrillic layout', async () => {
+      const store = await edited()
+      const field = document.createElement('input')
+      document.body.append(field)
+      expect(key({ key: 'я', code: 'KeyZ', ctrlKey: true }, field).defaultPrevented).toBe(false)
+      expect(store.dirty).toBe(true)
+    })
+  })
+
   it('Cmd (meta) works like Ctrl', async () => {
     const { store } = await mountEditor(base)
     store.apply(updateInputCable(id(1), { voltage: 400 }), 'editor.history.addRail')

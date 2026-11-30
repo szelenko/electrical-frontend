@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted } from 'vue'
+import { isLetterKey } from '@/keyMatch'
 import type { EditorContext } from './useEditor'
 
 function inTextField(target: EventTarget | null): boolean {
@@ -26,11 +27,10 @@ export function useEditorShortcuts(ctx: EditorContext) {
       return
     }
     const mod = e.ctrlKey || e.metaKey
-    const key = e.key.toLowerCase()
-    if (mod && key === 'z' && !e.shiftKey) {
+    if (mod && isLetterKey(e, 'z') && !e.shiftKey) {
       e.preventDefault()
       ctx.undo()
-    } else if (mod && ((key === 'z' && e.shiftKey) || key === 'y')) {
+    } else if (mod && ((isLetterKey(e, 'z') && e.shiftKey) || isLetterKey(e, 'y'))) {
       e.preventDefault()
       ctx.redo()
     } else if (

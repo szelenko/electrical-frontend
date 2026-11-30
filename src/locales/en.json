@@ -4,9 +4,6 @@
     "localeNotSaved": "Could not save the language to your profile; it may revert after you sign in again.",
     "themeNotSaved": "Could not save the theme to your profile — the previous one may return after your next sign-in."
   },
-  "help": {
-    "open": "Help (F1)"
-  },
   "appearance": {
     "title": "Appearance",
     "mode": "Mode",
@@ -99,8 +96,6 @@
     },
     "home": {
       "create": "Create panel",
-      "trash": "Trash",
-      "account": "Account",
       "nameLabel": "Panel name",
       "createSubmit": "Create",
       "empty": "You have no panels yet. Create the first one.",
@@ -113,7 +108,12 @@
       "deleted": "Deleted: {date}",
       "restore": "Restore",
       "deleteForever": "Delete permanently",
-      "deleteForeverConfirm": "Delete the panel “{name}” permanently? This cannot be undone."
+      "deleteForeverConfirm": "Delete the panel “{name}” permanently? This cannot be undone.",
+      "emptyAction": "Empty trash",
+      "emptyConfirmTitle": "Empty the trash?",
+      "emptyConfirm": "Permanently delete {n} panel from the trash? This cannot be undone. | Permanently delete {n} panels from the trash? This cannot be undone.",
+      "emptied": "Trash emptied: {n} panel deleted. | Trash emptied: {n} panels deleted.",
+      "emptiedPartial": "Trash partly emptied: {n} panel deleted; panels may remain in the trash — try again. | Trash partly emptied: {n} panels deleted; panels may remain in the trash — try again."
     },
     "view": {
       "notFound": "Panel not found.",
@@ -170,8 +170,7 @@
       "noWires": "none"
     },
     "file": {
-      "import": "Import from file",
-      "importHint": "A panel file in JSON format or a .zip archive (for example \"Export all\" from the desktop app); you can select several files; for many files a .zip archive is better.",
+      "importHint": "Import a panel from a JSON file and restore from a .zip archive in the “File” menu (“Export all” creates such an archive for backup).",
       "exportAll": "Export all",
       "exportedAll": "Archive \"{name}\" saved.",
       "skipped": "{n} panel was not exported: it uses the old layout — open and save it. | {n} panels were not exported: they use the old layout — open and save them.",
@@ -197,6 +196,14 @@
       "outdatedTrashed": "The trashed panel uses the old layout. Restore and save it in the editor to export.",
       "importFailed": "The file could not be imported:",
       "exportFailed": "The panel could not be exported:"
+    },
+    "saveAs": {
+      "title": "Save as",
+      "nameLabel": "New panel name",
+      "submit": "Save as",
+      "defaultName": "{name} (copy)",
+      "created": "Saved as “{name}”.",
+      "createdStayed": "The copy “{name}” was created, but the panel changed after it was sent — you stay in the current panel."
     }
   },
   "editor": {
@@ -917,7 +924,33 @@
       "renderFailed": "The server could not generate the PDF. Try again later."
     }
   },
-  "footer": {
+  "menu": {
+    "file": "File",
+    "settings": "Settings",
+    "help": "Help",
+    "compact": "Menu",
+    "new": "New panel…",
+    "save": "Save",
+    "saveAs": "Save as…",
+    "import": "Import panel…",
+    "backup": "Backup",
+    "restore": "Restore from backup…",
+    "trash": "Trash",
+    "panels": "My panels",
+    "language": "Language",
+    "appearance": "Appearance",
+    "account": "Account",
+    "docs": "Documentation",
+    "repo": "GitHub repository",
+    "about": "About"
+  },
+  "about": {
+    "title": "About",
+    "buildDate": "Build: {date}",
+    "license": "Licence:",
+    "licenseName": "PolyForm Noncommercial 1.0.0",
+    "frontendRepo": "Client (SPA) repository",
+    "backendRepo": "Server (API) repository",
     "version": "Electrical v{version} ({commit})",
     "versionNoCommit": "Electrical v{version}",
     "api": "API v{version}"

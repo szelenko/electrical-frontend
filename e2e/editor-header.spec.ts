@@ -3,12 +3,14 @@ import {
   addCard,
   addElement,
   addRail,
+  chooseLanguage,
+  chooseMenu,
   closeDialogWithEscape,
   element,
   mockApi,
   openAddDialog,
+  openAppearance,
   panelContent,
-  pickOption,
   rail,
   server,
 } from './support'
@@ -53,10 +55,12 @@ const fsCalls = (page: Page) =>
   page.evaluate(() => (window as unknown as { __fs: { enter: number; exit: number } }).__fs)
 
 test.describe('app bar actions', () => {
-  test('the app bar holds the panels link and the editor actions', async ({ page }) => {
+  test('the app bar holds the menu and the editor actions', async ({ page }) => {
     await open(page)
     const bar = page.locator('header')
-    await expect(bar.getByRole('link', { name: 'Мої щити' })).toBeVisible()
+    await expect(bar.getByTestId('menu-file')).toBeVisible()
+    await expect(bar.getByTestId('menu-settings')).toBeVisible()
+    await expect(bar.getByTestId('menu-help')).toBeVisible()
     await expect(bar.getByTestId('add-rail')).toBeVisible()
     await expect(bar.getByTestId('add-input-cable')).toBeVisible()
     await expect(bar.getByTestId('add-output-cable')).toBeVisible()
@@ -194,7 +198,7 @@ test.describe('fullscreen toggle', () => {
     await open(page)
     await page.getByTestId('fullscreen-toggle').click()
     await expect.poll(async () => (await fsCalls(page)).enter).toBe(1)
-    await page.getByRole('link', { name: 'Мої щити' }).click()
+    await chooseMenu(page, 'file', 'menu-file-panels')
     await expect(page).toHaveURL(/\/$/)
     await expect.poll(async () => (await fsCalls(page)).exit).toBe(1)
   })
@@ -223,8 +227,8 @@ test.describe('app bar layout', () => {
     const xs: number[] = []
     for (const id of order) xs.push((await bar.getByTestId(id).boundingBox())!.x)
     expect(xs).toEqual([...xs].sort((a, b) => a - b))
-    // the panels link sits on the left, next to the title, before the actions
-    const link = (await bar.getByRole('link', { name: 'Мої щити' }).boundingBox())!
+    // the menu sits on the left, before the actions
+    const link = (await bar.getByTestId('menu-help').boundingBox())!
     expect(link.x + link.width).toBeLessThanOrEqual(xs[0]!)
     // the action group is in the right half of the bar
     const width = page.viewportSize()!.width
@@ -295,7 +299,7 @@ test.describe('toolbar placement', () => {
       const toolbar = bar.getByRole('toolbar')
       await expect(toolbar).toBeVisible()
       await expect(page.locator('main').getByRole('toolbar')).toHaveCount(0)
-      const left = (await bar.getByRole('link', { name: 'Мої щити' }).boundingBox())!
+      const left = (await bar.getByTestId('menu-help').boundingBox())!
       const tb = (await toolbar.boundingBox())!
       const right = (await bar.getByTestId('add-rail').boundingBox())!
       expect(tb.x).toBeGreaterThanOrEqual(left.x + left.width)
@@ -363,8 +367,8 @@ test.describe('profile save notices', () => {
     }
     await page.goto('/panels/p1')
     await expect(page.getByRole('heading', { name: 'Щит', level: 1 })).toBeVisible()
-    await pickOption(page, /^(Мова|Language)/, 'English')
-    await page.getByTestId('appearance-menu').click()
+    await chooseLanguage(page, 'en')
+    await openAppearance(page)
     await page.getByTestId('palette-orange').click()
     await page.keyboard.press('Escape')
     const locale = page.getByTestId('locale-not-saved')

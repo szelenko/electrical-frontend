@@ -31,7 +31,7 @@
 : Wait for the given time; a user can run at most 10 exports per minute and one at a time; the server may also be busy with other users' exports (at most 2 at once).
 
 **How do I find the app version?**
-: In the page footer (see [Language and appearance](settings.md)).
+: In the **Help → About** dialog (see [Language and appearance](settings.md)).
 
 **Can I open a panel from the offline edition?**
 : No, the offline and web files are incompatible.

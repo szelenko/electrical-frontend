@@ -2,7 +2,11 @@
 
 ## How to save
 
-The **Save** button in the panel heading writes the **whole panel** to the server. Next to it an indicator shows "● Unsaved changes" or "All changes saved". On success "Saved." appears.
+**File → Save** (`Ctrl+S`) writes the **whole panel** to the server. The panel heading has an indicator that shows "● Unsaved changes" or "All changes saved". On success "Saved." appears.
+
+## Save as
+
+**File → Save as…** (`Ctrl+Shift+S`) creates a **new panel** from the current content, unsaved changes included. Type a name (the default is `<name> (copy)`; the rules are those of a new panel) and the new panel opens. The original stays as it was last saved and its unsaved changes are discarded: they are already in the copy. If the copy has a short circuit the app warns you, as when saving. The item is unavailable for a trashed panel.
 
 While there are unsaved changes the app guards your work: leaving the page or closing the tab asks "There are unsaved changes. Leave the page without saving?"
 

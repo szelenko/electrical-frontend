@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { press } from '../e2e/support'
+import { press, saveFromMenu } from '../e2e/support'
 import { demoContent, IDS, panelName, type Lang } from './demo'
 import { listItem, mockApi, type MockOptions } from './mock'
 
@@ -34,17 +34,6 @@ interface Scene {
   ) => Promise<void>
 }
 
-// `tag` keeps the stamp of the footer fixed: the dev build has a changing version and commit
-async function fixFooter(page: Page, lang: Lang): Promise<void> {
-  const footer = page.getByTestId('app-version')
-  if ((await footer.count()) === 0) return
-  const text = message(lang, 'footer.version', { version: '1.1.0', commit: 'a1b2c3d' })
-  await footer.evaluate((el, value) => {
-    el.textContent = value
-    el.removeAttribute('title')
-  }, text)
-}
-
 const test_ = test.extend<{ scene: Scene }>({
   scene: async ({ page }, use, testInfo) => {
     const lang = testInfo.project.name as Lang
@@ -53,7 +42,6 @@ const test_ = test.extend<{ scene: Scene }>({
       lang,
       m: (key, params) => message(lang, key, params),
       shot: async (name, target) => {
-        await fixFooter(page, lang)
         // no hover state of a button or a diagram item in the picture
         // (a wire being drawn follows the pointer: it stays where it is)
         if ((await page.locator('polyline.rubber').count()) === 0) await page.mouse.move(2, 2)
@@ -86,7 +74,6 @@ async function openEditor(
   await page.goto('/panels/p1')
   await expect(page.getByRole('heading', { name: panelName(lang), level: 1 })).toBeVisible()
   await expect(page.getByTestId('rail')).toHaveCount(2)
-  await expect(page.getByTestId('api-version')).toBeVisible()
 }
 
 const byId = (page: Page, testId: string, id: string) =>
@@ -298,31 +285,28 @@ test_.describe('editor', () => {
   test_('appearance-menu', async ({ scene }) => {
     const { page } = scene
     await openEditor(scene)
-    await page.getByTestId('appearance-menu').click()
-    const card = page.locator('.v-overlay--active .v-card')
-    await expect(card).toBeVisible()
+    // Settings > Appearance: the picture holds the button, its list and the submenu
+    await page.getByTestId('menu-settings').click()
+    await page.getByTestId('menu-settings-appearance').click()
     await expect(page.getByTestId('mode-light')).toBeVisible()
-    const button = await stableBox(page.getByTestId('appearance-menu'))
+    const card = page
+      .locator('.v-overlay--active .v-card')
+      .filter({ has: page.getByTestId('mode-light') })
+    const list = page.locator('.v-overlay--active .v-list').first()
+    const button = await stableBox(page.getByTestId('menu-settings'))
     const menu = await stableBox(card)
-    const x = Math.min(button.x, menu.x) - 12
+    const settings = await stableBox(list)
+    const x = Math.min(button.x, settings.x, menu.x) - 12
     const y = button.y - 8
     await scene.shot('appearance-menu', {
       x,
       y,
-      width: Math.max(button.x + button.width, menu.x + menu.width) + 12 - x,
-      height: menu.y + menu.height + 12 - y,
+      width:
+        Math.max(button.x + button.width, settings.x + settings.width, menu.x + menu.width) +
+        12 -
+        x,
+      height: Math.max(settings.y + settings.height, menu.y + menu.height) + 12 - y,
     })
-  })
-
-  test_('footer', async ({ scene }) => {
-    const { page } = scene
-    await openEditor(scene)
-    await fixFooter(page, scene.lang)
-    const bar = (await page.getByTestId('app-version').boundingBox())!
-    const api = (await page.getByTestId('api-version').boundingBox())!
-    const left = bar.x - 120
-    const width = api.x + api.width + 120 - left
-    await scene.shot('footer', { x: left, y: bar.y - 24, width, height: 56 })
   })
 })
 
@@ -343,7 +327,7 @@ test_.describe('short circuits and saving', () => {
     const { page, m } = scene
     await openEditor(scene, { short: true })
     await page.getByTestId('toggle').last().click()
-    await page.getByRole('button', { name: m('common.save'), exact: true }).click()
+    await saveFromMenu(page)
     await expect(page.getByText(m('panels.view.savedWithShortCircuits', { n: 1 }))).toBeVisible()
     await scene.shot('save-short-circuit')
   })
@@ -352,7 +336,7 @@ test_.describe('short circuits and saving', () => {
     const { page, m } = scene
     await openEditor(scene, { put: 'conflict' })
     await page.getByTestId('toggle').last().click()
-    await page.getByRole('button', { name: m('common.save'), exact: true }).click()
+    await saveFromMenu(page)
     const dialog = page.getByRole('alertdialog', { name: m('panels.view.conflictTitle') })
     await expect(dialog).toBeVisible()
     await scene.shot('save-conflict', dialog.locator('.v-card').first())

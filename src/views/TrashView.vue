@@ -1,26 +1,68 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { mdiExport } from '@mdi/js'
+import { storeToRefs } from 'pinia'
 import PanelNameForm from '@/components/PanelNameForm.vue'
 import PanelPagination from '@/components/PanelPagination.vue'
-import { usePanelFileExport } from '@/composables/panelFile'
+import { panelsApi } from '@/api/panels'
+import { describeError } from '@/api/errorMessages'
+import { ApiError } from '@/api/problem'
 import { useAsyncForm } from '@/composables/useAsyncForm'
 import { useLocale } from '@/composables/useLocale'
 import { formatDateTime } from '@/domain/panelContent'
 import { t } from '@/i18n'
+import { usePanelFileStore } from '@/stores/panelFile'
 import { usePanelsStore } from '@/stores/panels'
 
 const panels = usePanelsStore()
 const { locale } = useLocale()
 const { pending, error, message, run } = useAsyncForm()
-const { busyId, notice: exportNotice, errors: exportErrors, exportPanel } = usePanelFileExport()
+const fileStore = usePanelFileStore()
+const { busyId, notice: exportNotice, errors: exportErrors } = storeToRefs(fileStore)
+const { exportPanel } = fileStore
 const loaded = ref(false)
+const emptying = ref(false)
+const emptied = ref<{ n: number; partial: boolean } | null>(null)
+const emptyFailure = ref('')
+const cancelButton = ref<{ $el: HTMLElement } | null>(null)
 const renamingId = ref<string | null>(null)
 
 onMounted(async () => {
   await run(() => panels.loadTrash(1))
   loaded.value = true
 })
+
+// export notices of this visit do not come back on the next one
+onBeforeUnmount(() => fileStore.clearAll())
+
+/** The dialog opens with the safe button focused. */
+async function focusCancel() {
+  await nextTick()
+  cancelButton.value?.$el.focus()
+}
+
+async function emptyTrash() {
+  emptied.value = null
+  emptyFailure.value = ''
+  const result = await run(() => panelsApi.emptyTrash())
+  emptying.value = false
+  try {
+    if (result) {
+      if (result.error)
+        emptyFailure.value =
+          result.error instanceof ApiError
+            ? describeError(result.error, t)
+            : t('errors.api.default')
+      // a partial run is reported with the count; an untouched trash on a failure shows only the error
+      if (result.remaining || result.deleted > 0 || !result.error) {
+        emptied.value = { n: result.deleted, partial: result.remaining }
+      }
+    }
+  } finally {
+    // the list always reflects what is really left
+    await run(() => panels.loadTrash(1))
+  }
+}
 
 function changePage(page: number) {
   void run(() => panels.loadTrash(page))
@@ -55,6 +97,45 @@ function removePermanently(id: string, name: string) {
       >
     </v-alert>
 
+    <div v-if="panels.trashTotal > 0" class="mb-3">
+      <v-btn
+        type="button"
+        color="error"
+        :disabled="pending"
+        data-testid="empty-trash"
+        @click="emptying = true"
+      >
+        {{ t('panels.trash.emptyAction') }}
+      </v-btn>
+    </div>
+    <v-alert
+      v-if="emptyFailure"
+      type="error"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+      data-testid="empty-trash-error"
+    >
+      {{ emptyFailure }}
+    </v-alert>
+    <v-alert
+      v-if="emptied !== null"
+      :type="emptied.partial ? 'warning' : 'success'"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+      closable
+      :close-label="t('common.close')"
+      role="status"
+      data-testid="empty-trash-result"
+      @click:close="emptied = null"
+    >
+      {{
+        t(emptied.partial ? 'panels.trash.emptiedPartial' : 'panels.trash.emptied', {
+          n: emptied.n,
+        })
+      }}
+    </v-alert>
     <v-alert
       v-if="exportNotice"
       type="success"
@@ -125,6 +206,44 @@ function removePermanently(id: string, name: string) {
         </div>
       </v-list-item>
     </v-list>
+
+    <v-dialog
+      v-model="emptying"
+      :persistent="pending"
+      max-width="28rem"
+      role="alertdialog"
+      aria-labelledby="empty-trash-title"
+      @after-enter="focusCancel"
+    >
+      <v-card data-testid="empty-trash-dialog">
+        <v-card-title id="empty-trash-title" class="text-wrap">
+          {{ t('panels.trash.emptyConfirmTitle') }}
+        </v-card-title>
+        <v-card-text>{{ t('panels.trash.emptyConfirm', { n: panels.trashTotal }) }}</v-card-text>
+        <v-card-actions class="flex-wrap">
+          <v-spacer />
+          <v-btn
+            ref="cancelButton"
+            type="button"
+            :disabled="pending"
+            data-testid="empty-trash-cancel"
+            @click="emptying = false"
+          >
+            {{ t('common.cancel') }}
+          </v-btn>
+          <v-btn
+            type="button"
+            color="error"
+            variant="flat"
+            :loading="pending"
+            data-testid="empty-trash-confirm"
+            @click="emptyTrash"
+          >
+            {{ t('panels.trash.emptyAction') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <PanelPagination :page="panels.trashPage" :pages="panels.trashPages" @change="changePage" />
   </main>

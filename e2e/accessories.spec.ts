@@ -11,9 +11,10 @@ import {
   poleEnd,
   press,
   rail,
+  saveFromMenu,
   server,
-  wire,
   type Server,
+  wire,
 } from './support'
 
 async function open(page: Page, s: Server) {
@@ -82,7 +83,7 @@ test.describe('adding the new elements through the "+" dialog', () => {
       await expect(
         canvas(page).locator(`[data-testid="element"][${attribute}="${value}"]`),
       ).toHaveCount(1)
-      await page.getByRole('button', { name: 'Зберегти' }).first().click()
+      await saveFromMenu(page)
       await expect.poll(() => s.puts.length).toBe(1)
       const saved = (s.puts[0]!.content as { rails: { elements: Record<string, unknown>[] }[] })
         .rails[0]!.elements[0]!

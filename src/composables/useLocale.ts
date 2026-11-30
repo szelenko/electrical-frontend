@@ -1,4 +1,5 @@
 import { computed } from 'vue'
+import { localeNotSaved } from '@/composables/localeNotice'
 import { applyLocale, i18n, isLocale, LOCALES, type Locale } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 
@@ -40,5 +41,12 @@ export function useLocale() {
     return mine === latest ? result : null
   }
 
-  return { locale, locales: LOCALES, setLocale }
+  /** `setLocale` plus the "not saved to the profile" notice (shown by App.vue). */
+  async function chooseLocale(next: Locale): Promise<void> {
+    const saved = await setLocale(next)
+    // null: a newer choice replaced this one, its result decides
+    if (saved !== null) localeNotSaved.value = !saved
+  }
+
+  return { locale, locales: LOCALES, setLocale, chooseLocale }
 }

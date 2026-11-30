@@ -3,7 +3,9 @@ import {
   addCard,
   atsElement,
   busbar,
+  cableEnd,
   element,
+  feedEnd,
   fourWireCable,
   id,
   mockApi,
@@ -13,10 +15,9 @@ import {
   poleEnd,
   press,
   rail,
+  saveFromMenu,
   server,
   wire,
-  cableEnd,
-  feedEnd,
 } from './support'
 
 async function open(page: Page, content = panelContent({ inputCables: [fourWireCable()] })) {
@@ -90,7 +91,7 @@ test('3-phase mode: three breakers and a 3P busbar show the phase labels; source
   await expect(page.getByTestId('wire')).toHaveCount(3)
   await expect(noShort(page)).toBeVisible()
 
-  await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+  await saveFromMenu(page)
   await expect(page.getByText('Збережено.', { exact: true })).toBeVisible()
   const saved = s.puts[0]!.content as {
     rails: { busbars: { type: string; count: number }[] }[]

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { vuetify } from '@/plugins/vuetify'
+import { menuItem, mountMenuBar, openMenu, unmountMenuBars } from '@/test/menu'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
@@ -60,6 +61,7 @@ const panelOf = (c: PanelContent, over: Partial<Panel> = {}): Panel => ({
 const mounted: VueWrapper[] = []
 beforeEach(() => stubLayout())
 afterEach(() => {
+  unmountMenuBars()
   for (const w of mounted.splice(0)) w.unmount()
   vi.restoreAllMocks()
   applyLocale('uk')
@@ -92,7 +94,9 @@ async function open(c: PanelContent, over: Partial<Panel> = {}) {
     attachTo: document.body,
   })
   mounted.push(wrapper)
+  mountMenuBar(pinia, router)
   await flushPromises()
+  await openMenu('file')
   return { wrapper, save }
 }
 
@@ -136,11 +140,7 @@ describe('PanelView layout notice', () => {
 
   it('saving removes the notice', async () => {
     const { wrapper, save } = await open(v1(true))
-    await wrapper
-      .findAll('button')
-      .find((b) => b.text() === 'Зберегти')!
-      .trigger('click')
-    await flushPromises()
+    await menuItem('menu-file-save').trigger('click')
     expect(save).toHaveBeenCalled()
     expect(save.mock.calls[0]?.[2].layoutVersion).toBe(2)
     expect(wrapper.find('.layout-notice').exists()).toBe(false)

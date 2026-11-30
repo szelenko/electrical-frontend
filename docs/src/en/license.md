@@ -12,4 +12,4 @@ Required Notice: Copyright (c) 2026 szelenko (https://github.com/szelenko)
 
 This page is a summary, not legal advice; the licence text governs.
 
-The application version is shown in the footer of every page.
+The application version is shown in the **Help → About** dialog.

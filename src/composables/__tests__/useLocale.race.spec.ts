@@ -1,15 +1,12 @@
-/** Rapid language changes while signed in, and the switcher while the session is being checked. */
+/** Rapid language changes while signed in. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { i18n, LOCALE_STORAGE_KEY } from '@/i18n'
-import { vuetify } from '@/plugins/vuetify'
 import { useAuthStore } from '@/stores/auth'
 import { jsonResponse, ME } from '@/test/http'
 import { localeNotSaved } from '../localeNotice'
 import { useLocale } from '../useLocale'
-import { choose, selectDisabled, selectIn } from '@/test/vuetifySelect'
 
 interface Pending {
   locale: string
@@ -100,68 +97,38 @@ describe('setLocale: two quick changes', () => {
   })
 })
 
-describe('LanguageSwitcher with quick changes', () => {
-  function mountIt() {
-    const pinia = createPinia()
-    setActivePinia(pinia)
+describe('chooseLocale with quick changes', () => {
+  beforeEach(() => {
     useAuthStore().status = 'authenticated'
-    return mount(LanguageSwitcher, { global: { plugins: [pinia, vuetify] } })
-  }
+  })
   // App.vue renders the notice from this flag (see App.header.spec.ts)
   const notice = () => ({ exists: () => localeNotSaved.value })
 
   it('a stale failure neither sets the notice nor hides the newer success', async () => {
     const pending = controlledFetch()
-    const w = mountIt()
-    const select = selectIn(w)
-    await choose(select, 'en')
+    const { chooseLocale } = useLocale()
+    const first = chooseLocale('en')
     await tick()
-    await choose(select, 'uk')
+    const second = chooseLocale('uk')
     pending[0]!.respond(false) // the older save failed after a newer choice was made
     await tick()
     expect(notice().exists()).toBe(false)
     pending[1]!.respond(true)
-    await tick()
+    await Promise.all([first, second])
     expect(notice().exists()).toBe(false)
   })
 
   it('a stale success does not clear the notice of the newest failure', async () => {
     const pending = controlledFetch()
-    const w = mountIt()
-    const select = selectIn(w)
-    await choose(select, 'en')
+    const { chooseLocale } = useLocale()
+    const first = chooseLocale('en')
     await tick()
-    await choose(select, 'uk')
+    const second = chooseLocale('uk')
     pending[0]!.respond(true)
     await tick()
     expect(notice().exists()).toBe(false)
     pending[1]!.respond(false)
-    await tick()
+    await Promise.all([first, second])
     expect(notice().exists()).toBe(true)
   })
-})
-
-describe('LanguageSwitcher while the session status is unknown', () => {
-  it('is disabled until the session check finishes, then enabled', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    const auth = useAuthStore()
-    expect(auth.status).toBe('unknown')
-    const w = mount(LanguageSwitcher, { global: { plugins: [pinia, vuetify] } })
-    expect(selectDisabled(selectIn(w))).toBe(true)
-    auth.status = 'anonymous'
-    await tick()
-    expect(selectDisabled(selectIn(w))).toBe(false)
-  })
-
-  it.each(['anonymous', 'authenticated', 'reloginNeeded'] as const)(
-    'is enabled when %s',
-    (status) => {
-      const pinia = createPinia()
-      setActivePinia(pinia)
-      useAuthStore().status = status
-      const w = mount(LanguageSwitcher, { global: { plugins: [pinia, vuetify] } })
-      expect(selectDisabled(selectIn(w))).toBe(false)
-    },
-  )
 })

@@ -1,18 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount, DOMWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { applyLocale, i18n, LOCALE_STORAGE_KEY } from '@/i18n'
-import { vuetify } from '@/plugins/vuetify'
 import { useAuthStore } from '@/stores/auth'
 import { jsonResponse, ME, problem, routeFetch } from '@/test/http'
 import { localeNotSaved } from '../localeNotice'
 import { useLocale } from '../useLocale'
-import { choose, selectIn } from '@/test/vuetifySelect'
-import { shown } from '@/test/a11y'
-
-/** The snackbar is teleported to the body. */
-const body = () => new DOMWrapper(document.body)
 
 const PUT = 'PUT /me/locale'
 
@@ -119,23 +111,11 @@ describe('useLocale().setLocale', () => {
   })
 })
 
-describe('LanguageSwitcher', () => {
-  const mountIt = () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    // the select is disabled while the session bootstrap is pending ('unknown')
-    useAuthStore().status = 'anonymous'
-    return mount(LanguageSwitcher, { global: { plugins: [pinia, vuetify] } })
-  }
-
-  it('changes the language and re-renders its own label', async () => {
-    const w = mountIt()
-    expect(w.text()).toContain('Мова')
-    await choose(selectIn(w), 'en')
-    await flushPromises()
+describe('useLocale().chooseLocale', () => {
+  it('changes the language', async () => {
+    await useLocale().chooseLocale('en')
     expect(current()).toBe('en')
-    expect(w.text()).toContain('Language')
-    expect(shown(body(), '[data-testid=locale-not-saved]').exists()).toBe(false)
+    expect(localeNotSaved.value).toBe(false)
   })
 
   it('raises the not-saved flag when saving to the profile fails, and clears it on success', async () => {
@@ -143,32 +123,31 @@ describe('LanguageSwitcher', () => {
     routeFetch({
       [PUT]: () => (fail ? problem(500, 'unknown') : jsonResponse(200, { ...ME, locale: 'uk' })),
     })
-    const pinia = createPinia()
-    setActivePinia(pinia)
     useAuthStore().status = 'authenticated'
-    const w = mount(LanguageSwitcher, { global: { plugins: [pinia, vuetify] } })
-    const select = selectIn(w)
-    await choose(select, 'en')
-    await flushPromises()
+    const { chooseLocale } = useLocale()
+    await chooseLocale('en')
     expect(localeNotSaved.value).toBe(true)
     expect(current()).toBe('en')
     fail = false
-    await choose(select, 'uk')
-    await flushPromises()
+    await chooseLocale('uk')
     expect(localeNotSaved.value).toBe(false)
+  })
+
+  it('a network failure raises the flag too', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+    useAuthStore().status = 'authenticated'
+    await useLocale().chooseLocale('en')
+    expect(localeNotSaved.value).toBe(true)
   })
 
   it('signed out: no request and no notice', async () => {
     const f = routeFetch({})
-    const w = mountIt()
-    await choose(selectIn(w), 'en')
-    await flushPromises()
+    await useLocale().chooseLocale('en')
     expect(f.calls).toHaveLength(0)
     expect(localeNotSaved.value).toBe(false)
   })
 
   it('offers exactly the supported languages', () => {
-    const items = selectIn(mountIt()).props('items') as { value: string }[]
-    expect(items.map((i) => i.value)).toEqual(['uk', 'en'])
+    expect([...useLocale().locales]).toEqual(['uk', 'en'])
   })
 })

@@ -1,10 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   addCard,
-  closeDialogWithEscape,
   addElement,
   busbar,
+  closeDialogWithEscape,
   element,
+  expectSaveDisabled,
   id,
   mockApi,
   openAddDialog,
@@ -12,6 +13,7 @@ import {
   pickOption,
   press,
   rail,
+  saveFromMenu,
   server,
 } from './support'
 
@@ -34,7 +36,6 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await page.mouse.move(to.x, to.y, { steps: 6 })
   await page.mouse.up()
 }
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const cableWire = (page: Page, n: number) =>
   page.locator(`[data-ep-kind="cableWire"][data-ep-a="${id(n)}"]`)
 const feed = (page: Page, busbarId: string, i: number) =>
@@ -91,7 +92,7 @@ test('adds three devices and an L+N busbar, wires the feeds and saves the busbar
   await pickOption(panelProps, 'Колір', 'червоний')
   await expect(page.getByRole('button', { name: /^Скасувати: Змінити колір шини/ })).toBeVisible()
 
-  await button(page, 'Зберегти').click()
+  await saveFromMenu(page)
   await expect(page.getByText('Збережено.', { exact: true })).toBeVisible()
   expect(s.puts).toHaveLength(1)
   const saved = s.puts[0]!.content as {
@@ -238,7 +239,7 @@ test.describe('rail width in the panel properties', () => {
     await width(page).blur()
     const after = (await rail0.boundingBox())!.width
     expect(after / before).toBeCloseTo(1.5, 1)
-    await button(page, 'Зберегти').click()
+    await saveFromMenu(page)
     await expect(page.getByText('Збережено.', { exact: true })).toBeVisible()
     expect((s.puts[0]?.content as { railWidthModules: number }).railWidthModules).toBe(30)
   })
@@ -248,6 +249,6 @@ test.describe('rail width in the panel properties', () => {
     await width(page).fill('5')
     await width(page).blur()
     await expect(page.getByText('● Є незбережені зміни')).toHaveCount(0)
-    await expect(button(page, 'Зберегти')).toBeDisabled()
+    await expectSaveDisabled(page)
   })
 })

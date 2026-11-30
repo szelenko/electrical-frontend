@@ -2,6 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { fullPanelJson, jsonResponse, ldList, problem, routeFetch } from '@/test/http'
 import { mountView } from '@/test/mountView'
+import {
+  isDisabled,
+  menuEl,
+  mountMenuBar,
+  openMenu,
+  settle,
+  signIn,
+  unmountMenuBars,
+} from '@/test/menu'
 import { t } from '@/i18n'
 import HomeView from '../HomeView.vue'
 import TrashView from '../TrashView.vue'
@@ -22,6 +31,8 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  unmountMenuBars()
+  document.body.innerHTML = ''
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
@@ -43,13 +54,22 @@ const fileResponse = (name = 'a') =>
     },
   })
 
-/** Chooses a file in the hidden input; returns a spy on the input's `value` reset. */
-async function choose(wrapper: VueWrapper, file: File) {
-  const input = wrapper.get('[data-testid="import-input"]')
+/** The home page with the app menu next to it (the import is started from the menu's file input). */
+async function mountHome() {
+  const m = await mountView(HomeView, '/', {}, (pinia) => signIn(pinia))
+  mountMenuBar(m.pinia, m.router)
+  await flushPromises()
+  return m
+}
+
+/** Chooses a file in the menu's hidden input; returns a spy on the input's `value` reset. */
+async function choose(_wrapper: VueWrapper, file: File) {
+  const input = document.querySelector<HTMLInputElement>('[data-testid="import-input"]')!
   const reset = vi.fn()
-  Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
-  Object.defineProperty(input.element, 'value', { set: reset, configurable: true })
-  await input.trigger('change')
+  Object.defineProperty(input, 'files', { value: [file], configurable: true })
+  Object.defineProperty(input, 'value', { set: reset, configurable: true })
+  input.dispatchEvent(new Event('change'))
+  await settle()
   return reset
 }
 const jsonFile = () => new File(['{"formatVersion":1}'], 'щит.json', { type: 'application/json' })
@@ -65,7 +85,7 @@ describe('HomeView import', () => {
         return jsonResponse(201, p('n', 'Новий (імпорт)'))
       },
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     const file = jsonFile()
     const reset = await choose(wrapper, file)
@@ -95,7 +115,7 @@ describe('HomeView import', () => {
           }),
         ),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await choose(wrapper, jsonFile())
     await flushPromises()
@@ -120,7 +140,7 @@ describe('HomeView import', () => {
           ],
         }),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await choose(wrapper, jsonFile())
     await flushPromises()
@@ -131,7 +151,9 @@ describe('HomeView import', () => {
     ])
     expect(alerts(wrapper).join(' ')).toContain(t('panels.file.importFailed'))
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
-    expect(f.count('GET /panels?page=1')).toBe(1)
+    // the list is re-read after every finished import (a bulk one may partly succeed), nothing new appears
+    expect(f.count('POST /panels/import')).toBe(1)
+    expect(wrapper.findAll('.panel-list a').map((l) => l.text())).toEqual(['A'])
   })
 
   it.each([
@@ -142,7 +164,7 @@ describe('HomeView import', () => {
       'GET /panels?page=1': () => ldList([]),
       'POST /panels/import': () => problem(status, type),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await choose(wrapper, jsonFile())
     await flushPromises()
@@ -151,50 +173,44 @@ describe('HomeView import', () => {
 
   it('rejects a file over 6 MiB without uploading it', async () => {
     const f = routeFetch({ 'GET /panels?page=1': () => ldList([]) })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     const big = jsonFile()
     Object.defineProperty(big, 'size', { value: 6 * 1024 * 1024 + 1 })
     await choose(wrapper, big)
     await flushPromises()
-    expect(f.calls.map((c) => c.key)).toEqual(['GET /panels?page=1'])
+    expect(f.calls.map((c) => c.key).filter((k) => k.startsWith('POST'))).toEqual([])
     expect(wrapper.findAll('.v-alert li').map((l) => l.text())).toEqual([t('panels.file.tooLarge')])
   })
 
-  it('disables the Import button while importing and ignores a second file', async () => {
+  it('disables the Import menu item while importing and ignores a second file', async () => {
     let finish!: (r: Response) => void
     const f = routeFetch({
       'GET /panels?page=1': () => ldList([]),
       'POST /panels/import': () => new Promise<Response>((r) => (finish = r)) as never,
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await choose(wrapper, jsonFile())
     await flushPromises()
-    const importButton = wrapper
-      .findAll('button')
-      .find((b) => b.text().includes(t('panels.file.import')))!
-    expect(importButton.attributes('disabled')).toBeDefined()
+    await openMenu('file')
+    expect(isDisabled(menuEl('menu-file-import'))).toBe(true)
     await choose(wrapper, jsonFile())
     expect(f.count('POST /panels/import')).toBe(1)
     finish(jsonResponse(201, p('n', 'Щит')))
-    await flushPromises()
-    expect(
-      wrapper
-        .findAll('button')
-        .find((b) => b.text().includes(t('panels.file.import')))!
-        .attributes('disabled'),
-    ).toBeUndefined()
+    await settle()
+    expect(isDisabled(menuEl('menu-file-import'))).toBeFalsy()
   })
 
   it('does nothing when the file dialog is cancelled (no file)', async () => {
     const f = routeFetch({ 'GET /panels?page=1': () => ldList([]) })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
-    const input = wrapper.get('[data-testid="import-input"]')
-    Object.defineProperty(input.element, 'files', { value: [], configurable: true })
-    await input.trigger('change')
-    await flushPromises()
+    const input = document.querySelector<HTMLInputElement>('[data-testid="import-input"]')!
+    Object.defineProperty(input, 'files', { value: [], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await settle()
+    void wrapper
     expect(f.count('POST /panels/import')).toBe(0)
   })
 
@@ -205,7 +221,7 @@ describe('HomeView import', () => {
       'POST /panels/import': () =>
         fail ? problem(415, 'unsupported_media_type') : jsonResponse(201, p('n', 'Щит')),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await choose(wrapper, jsonFile())
     await flushPromises()

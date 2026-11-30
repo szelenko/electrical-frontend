@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { mockApi, panelContent, server } from './support'
+import { chooseMenu, mockApi, panelContent, server } from './support'
 
 /** The guide is a static site next to the app; the spec only checks where the tab goes, so the pages are stubbed. */
 async function stubGuide(page: Page) {
@@ -26,24 +26,25 @@ async function signedIn(page: Page) {
   await expect(page.getByRole('heading', { name: 'Щит', level: 1 })).toBeVisible()
 }
 
-const helpButton = (page: Page) => page.getByRole('button', { name: 'Довідка (F1)' })
+/** Help > Documentation of the app menu. */
+const openDocs = (page: Page) => chooseMenu(page, 'help', 'menu-help-docs')
 
-test.describe('help button', () => {
-  test('is visible on the login page and opens the guide in a new tab', async ({ page }) => {
+test.describe('Help menu', () => {
+  test('is on the login page and opens the guide in a new tab', async ({ page }) => {
     await stubGuide(page)
     await anonymous(page)
-    await expect(helpButton(page)).toBeVisible()
-    const [popup] = await Promise.all([page.waitForEvent('popup'), helpButton(page).click()])
+    await expect(page.getByTestId('menu-help')).toBeVisible()
+    const [popup] = await Promise.all([page.waitForEvent('popup'), openDocs(page)])
     await expect(popup).toHaveURL(/\/help\/index\.html$/)
     // the app stays where it was
     await expect(page).toHaveURL(/\/login/)
   })
 
-  test('is visible in the editor and opens the guide in a new tab', async ({ page }) => {
+  test('is in the editor and opens the guide in a new tab', async ({ page }) => {
     await stubGuide(page)
     await signedIn(page)
-    await expect(helpButton(page)).toBeVisible()
-    const [popup] = await Promise.all([page.waitForEvent('popup'), helpButton(page).click()])
+    await expect(page.getByTestId('menu-help')).toBeVisible()
+    const [popup] = await Promise.all([page.waitForEvent('popup'), openDocs(page)])
     await expect(popup).toHaveURL(/\/help\/index\.html$/)
     await expect(page.getByRole('heading', { name: 'Щит', level: 1 })).toBeVisible()
   })

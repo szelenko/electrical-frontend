@@ -1,8 +1,12 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { mockApi as mockPanelApi, panelContent, pickOption, server } from './support'
-
-/** The language select, found by its label in either language. */
-const switcher = (page: Page) => page.getByRole('combobox', { name: /^(Мова|Language)/ })
+import {
+  chooseLanguage,
+  expectLanguage,
+  mockApi as mockPanelApi,
+  panelContent,
+  saveFromMenu,
+  server,
+} from './support'
 
 /** In-memory "server": the session and the profile language survive across browser contexts. */
 interface Backend {
@@ -62,7 +66,7 @@ test.describe('language on the login page (Ukrainian browser)', () => {
     await expect(page.getByRole('heading', { name: 'Вхід' })).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('lang', 'uk')
 
-    await pickOption(page, /^(Мова|Language)/, 'English')
+    await chooseLanguage(page, 'en')
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Create an account' })).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
@@ -73,16 +77,16 @@ test.describe('language on the login page (Ukrainian browser)', () => {
   test('keeps English after a reload when signed out (localStorage)', async ({ page }) => {
     await mockApi(page, backend())
     await page.goto('/login')
-    await pickOption(page, /^(Мова|Language)/, 'English')
+    await chooseLanguage(page, 'en')
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-    await expect(switcher(page)).toHaveValue('English')
+    await expectLanguage(page, 'en')
   })
 
   test('a Ukrainian browser without a stored choice starts in Ukrainian', async ({ page }) => {
     await mockApi(page, backend())
     await page.goto('/login')
-    await expect(switcher(page)).toHaveValue('Українська')
+    await expectLanguage(page, 'uk')
   })
 })
 
@@ -93,7 +97,7 @@ test.describe('language of an English browser', () => {
     await mockApi(page, backend())
     await page.goto('/login')
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-    await expect(switcher(page)).toHaveValue('English')
+    await expectLanguage(page, 'en')
   })
 })
 
@@ -107,7 +111,7 @@ test.describe('language after login', () => {
     await logIn(page, UK)
     await expect(page.getByRole('heading', { name: 'Мої щити' })).toBeVisible()
 
-    await pickOption(page, /^(Мова|Language)/, 'English')
+    await chooseLanguage(page, 'en')
     await expect(page.getByRole('heading', { name: 'My panels' })).toBeVisible()
     await expect.poll(() => s.localePuts).toEqual([{ locale: 'en' }])
 
@@ -126,7 +130,7 @@ test.describe('language after login', () => {
     )
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Мої щити' })).toBeVisible()
-    await pickOption(page, /^(Мова|Language)/, 'English')
+    await chooseLanguage(page, 'en')
     await expect(page.getByRole('heading', { name: 'My panels' })).toBeVisible()
     await expect(page.getByTestId('locale-not-saved')).toBeVisible()
   })
@@ -164,7 +168,7 @@ test.describe('language after login', () => {
     const s = backend({ locale: null })
     await mockApi(page, s)
     await page.goto('/login')
-    await pickOption(page, /^(Мова|Language)/, 'English')
+    await chooseLanguage(page, 'en')
     await logIn(page, { email: 'Email', password: 'Password', submit: 'Sign in' })
     await expect(page.getByRole('heading', { name: 'My panels' })).toBeVisible()
     expect(s.localePuts).toEqual([])
@@ -180,7 +184,7 @@ test.describe('a failed profile save on a desktop screen (1280x720)', () => {
       route.fulfill({ status: 500, contentType: 'application/json', body: '{"type":"unknown"}' }),
     )
     await page.goto('/panels/p1')
-    await pickOption(page, /^(Мова|Language)/, 'English')
+    await chooseLanguage(page, 'en')
     const notice = page.getByTestId('locale-not-saved')
     await expect(notice).toBeVisible()
     const box = (await notice.boundingBox())!
@@ -209,7 +213,7 @@ test.describe('a failed profile save on a narrow screen (360 px)', () => {
     )
     await page.goto('/panels/p1')
     await expect(page.getByRole('heading', { name: 'Щит', level: 1 })).toBeVisible()
-    await pickOption(page, /^(Мова|Language)/, 'English')
+    await chooseLanguage(page, 'en')
     await expect(page.getByTestId('locale-not-saved')).toBeVisible()
     return s
   }
@@ -254,7 +258,7 @@ test.describe('a failed profile save on a narrow screen (360 px)', () => {
     // at 360 px the rail and cable buttons live in the overflow menu
     await page.getByTestId('header-overflow-button').click()
     await page.getByTestId('add-rail').click()
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await saveFromMenu(page)
     await expect.poll(() => s.puts.length).toBe(1)
 
     await page.getByRole('button', { name: 'Close' }).click()
@@ -265,6 +269,6 @@ test.describe('a failed profile save on a narrow screen (360 px)', () => {
     await openPanel(page)
     await page.getByRole('button', { name: 'Close' }).click()
     await expect(page.getByTestId('locale-not-saved')).toBeHidden()
-    await expect(switcher(page)).toHaveValue('English')
+    await expectLanguage(page, 'en')
   })
 })

@@ -2,7 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panelsApi } from '@/api/panels'
 import { ApiError } from '@/api/problem'
 import { t } from '@/i18n'
-import { describeFileError, downloadPanelFile, usePanelFileExport } from '../panelFile'
+import { describeFileError, downloadPanelFile } from '../panelFile'
+import { createPinia, setActivePinia, storeToRefs } from 'pinia'
+import { usePanelFileStore } from '@/stores/panelFile'
+
+/** The export part of the panel file store, as refs plus actions (a fresh Pinia per call). */
+function usePanelFileExport() {
+  setActivePinia(createPinia())
+  const store = usePanelFileStore()
+  return {
+    ...storeToRefs(store),
+    exportPanel: store.exportPanel,
+    exportAll: store.exportAll,
+    clear: store.clear,
+  }
+}
 
 const violation = (
   code: string,

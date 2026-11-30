@@ -2,12 +2,15 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   cableEnd,
   element,
+  expectSaveDisabled,
+  expectSaveEnabled,
   id,
   mockApi,
   panelContent,
   pickOption,
   poleEnd,
   rail,
+  saveFromMenu,
   server,
   wire,
 } from './support'
@@ -93,7 +96,7 @@ test('opening a v1 panel shows the layout notice and the dirty state; saving sen
   await expect(page.getByText(unsaved)).toBeVisible()
   expect(s.puts).toHaveLength(0)
 
-  await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+  await saveFromMenu(page)
   await expect(page.getByText(saved)).toBeVisible()
   await expect(page.getByText(notice)).toHaveCount(0)
   expect(s.puts).toHaveLength(1)
@@ -105,17 +108,16 @@ test('a v1 panel with no wire to change opens dirty without a notice; saving per
 }) => {
   const s = server(panelContent({ layoutVersion: 1 }))
   await open(page, s)
-  const save = page.getByRole('button', { name: 'Зберегти', exact: true })
   await expect(page.getByText(unsaved)).toBeVisible()
-  await expect(save).toBeEnabled()
+  await expectSaveEnabled(page)
   await expect(page.getByText(/оновлено під новий макет/)).toHaveCount(0)
   expect(s.puts).toHaveLength(0)
 
-  await save.click()
+  await saveFromMenu(page)
   await expect(page.getByText(saved)).toBeVisible()
   expect(s.puts).toHaveLength(1)
   expect(s.puts[0]?.content.layoutVersion).toBe(2)
-  await expect(save).toBeDisabled()
+  await expectSaveDisabled(page)
 })
 
 test('a v2 panel opens without a notice', async ({ page }) => {
@@ -137,7 +139,7 @@ test('changing the load in the properties switches the icon and is saved', async
   await expect(icon('socket')).toHaveCount(0)
   await expect(page.getByText(unsaved)).toBeVisible()
 
-  await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+  await saveFromMenu(page)
   await expect(page.getByText(saved)).toBeVisible()
   expect(s.puts).toHaveLength(1)
   const outputs = s.puts[0]?.content.outputCables as { load: string }[]

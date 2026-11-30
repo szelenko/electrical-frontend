@@ -26,6 +26,6 @@
 | Find a keyboard shortcut | [Keyboard shortcuts](shortcuts.md) |
 | Solve a problem | [FAQ](faq.md) |
 
-Open this guide with the **?** button in the app bar or the `F1` key — it opens in the language selected in the app.
+Open this guide with **Help → Documentation** in the app bar or the `F1` key — it opens in the language selected in the app.
 
 Licence: [PolyForm Noncommercial 1.0.0](license.md).

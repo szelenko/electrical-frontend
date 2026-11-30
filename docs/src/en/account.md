@@ -32,7 +32,7 @@ When 2FA is enabled, the **Two-factor authentication** page opens after the pass
 
 ## The Account page
 
-Open it with the **Account** link in the panel list. It shows your email and the 2FA state ("enabled" / "disabled"). To change it, enter **Password to confirm** and press **Enable 2FA** or **Disable 2FA**; on success "Changes saved." appears.
+Open it with **Settings → Account**. It shows your email and the 2FA state ("enabled" / "disabled"). To change it, enter **Password to confirm** and press **Enable 2FA** or **Disable 2FA**; on success "Changes saved." appears.
 
 ![Account](../images/en/account.png){ width=520 loading=lazy }
 

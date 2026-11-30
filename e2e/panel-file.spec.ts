@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { mockApi, panelContent, server } from './support'
+import { chooseMenu, mockApi, panelContent, server } from './support'
 
 // Stateful mock of the panel list and the exchange endpoints (the API is never real in e2e).
 interface MockPanel {
@@ -103,7 +103,7 @@ async function mockPanelFiles(page: Page) {
 test('exports a panel to a JSON file and imports it back as a second panel', async ({ page }) => {
   const panels = await mockPanelFiles(page)
   await page.goto('/')
-  await page.getByRole('button', { name: 'Створити щит' }).click()
+  await chooseMenu(page, 'file', 'menu-file-new')
   await page.getByLabel('Назва щита').fill('Мій щит')
   await page.getByRole('button', { name: 'Створити', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Мій щит', level: 1 })).toBeVisible()

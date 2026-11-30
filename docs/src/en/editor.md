@@ -1,13 +1,13 @@
 # Editor overview
 
-The editor opens when you click a panel in the list. Everything you change lives in the browser memory first and reaches the server only when you press **Save** ([Saving](saving.md)).
+The editor opens when you click a panel in the list; to return to the list use **File → My panels** or click the application title. Everything you change lives in the browser memory first and reaches the server only when you press **Save** ([Saving](saving.md)).
 
 ![Editor with the main areas](../images/en/editor.png){ loading=lazy }
 
 ## Parts of the window
 
-1. **App bar.** It holds the editor toolbar (on a wide screen) and action buttons; on the right are the help **?**, the language selector and the **Appearance** menu.
-2. **Panel heading.** Name, **Rename**, **Delete** (to the trash), **Save**, **Export PDF** and the indicator "All changes saved" / "● Unsaved changes".
+1. **App bar.** It holds the editor toolbar (on a wide screen) and action buttons; on the left are the **File**, **Settings** and **Help** menus (one ☰ button on a narrow screen).
+2. **Panel heading.** Name, **Rename**, **Delete** (to the trash), **Export PDF** and the indicator "All changes saved" / "● Unsaved changes".
 3. **Canvas.** The panel diagram.
 4. **Properties panel.** The form of the selected item; with nothing selected, the panel properties.
 5. **Bottom area.** "Short circuits: N" (or "No short circuits found.") and the **Contents table** button. Short-circuit highlighting and the casing of energised wires update instantly after every change, including toggling a device on or off.

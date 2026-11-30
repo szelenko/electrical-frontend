@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { saveFromMenu } from './support'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
@@ -111,7 +112,7 @@ test('edits the schematic: add rail, undo, draw a wire, save', async ({ page }) 
   await expect(page.getByTestId('wire')).toHaveCount(1)
   await expect(page.getByRole('region', { name: 'Властивості проводу' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+  await saveFromMenu(page)
   await expect(page.getByText('Усі зміни збережено')).toBeVisible()
 
   // bends: double-click on the wire adds one, double-click on the handle removes it

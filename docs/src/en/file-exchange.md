@@ -12,7 +12,7 @@ The **Export** button is in a row of the panel list, in a row of the **Trash**, 
 
 ## Importing from a file
 
-On the **My panels** page, **Import from file** accepts a panel `.json` file (or several files, or a `.zip` archive, see below).
+**File → Import panel…** (`Ctrl+O`) accepts a single panel `.json` file; the result is shown on the **My panels** page (from another page the app goes there first). `.zip` archives are restored separately, see below.
 
 - The format is **strict**: unknown or duplicate fields, decimals where integers are required, an unsupported or newer format version — the file is refused with an explanation. Nothing is created if there is a single error.
 - A **new panel** with a new identifier is created; the file never replaces existing panels.
@@ -21,11 +21,11 @@ On the **My panels** page, **Import from file** accepts a panel `.json` file (or
 
 ## Export all
 
-**Export all** on the **My panels** page creates an archive `electrical-panels-<YYYY-MM-DD>.zip` with all **active** panels, each as a separate `.json` file. Trashed panels are not included. Panels with the old layout are skipped and you are told so ("N panels were not exported …"); open and save them to get them into the archive.
+**File → Backup → Export all** creates an archive `electrical-panels-<YYYY-MM-DD>.zip` with all **active** panels, each as a separate `.json` file. Trashed panels are not included. Panels with the old layout are skipped and you are told so ("N panels were not exported …"); open and save them to get them into the archive.
 
-## Importing several files and archives
+## Restoring from an archive
 
-You can select several `.json` and/or `.zip` files at once; for many panels one archive is more convenient, including the "Export all" archive from the desktop app. Each file inside an archive is imported independently, and a summary is shown at the end: "Imported: N, failed: M", with the list of panels and the reasons for failed files. An error in one file does not stop the rest.
+**File → Backup → Restore from backup…** accepts a `.zip` archive, including the "Export all" archive from the desktop app. Each file inside an archive is imported independently, and a summary is shown at the end: "Imported: N, failed: M", with the list of panels and the reasons for failed files. An error in one file does not stop the rest.
 
 ## Limits
 

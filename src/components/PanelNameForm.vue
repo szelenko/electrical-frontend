@@ -11,6 +11,8 @@ const props = defineProps<{
   /** Performs the request; a thrown ApiError is shown under the field. */
   action: (name: string) => Promise<unknown>
   cancellable?: boolean
+  /** The cancel button is disabled (the caller has its own request in flight). */
+  cancelDisabled?: boolean
 }>()
 const emit = defineEmits<{ done: []; cancel: [] }>()
 
@@ -34,7 +36,7 @@ async function submit() {
     </v-alert>
     <div class="d-flex flex-wrap ga-3 align-center">
       <v-btn type="submit" color="primary" :disabled="pending">{{ submitLabel }}</v-btn>
-      <v-btn v-if="cancellable" variant="text" @click="emit('cancel')">
+      <v-btn v-if="cancellable" variant="text" :disabled="cancelDisabled" @click="emit('cancel')">
         {{ t('common.cancel') }}
       </v-btn>
     </div>

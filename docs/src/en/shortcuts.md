@@ -1,10 +1,13 @@
 # Keyboard shortcuts
 
-On macOS use `Cmd` instead of `Ctrl`. Editor shortcuts do not work while focus is in a text field or a dialog or menu is open.
+On macOS use `Cmd` instead of `Ctrl`. `Ctrl+S`, `Ctrl+Shift+S` and `Ctrl+O` work when you are signed in and no dialog or menu is open; `Ctrl+N` and `Ctrl+Q` are reserved by the browser, so there are none. Editor shortcuts do not work while focus is in a text field or a dialog or menu is open.
 
 | Action | Shortcut |
 |---|---|
 | Open help | `F1` (anywhere in the app) |
+| Save the panel | `Ctrl+S` (in the editor; a field being edited is applied first) |
+| Save as… | `Ctrl+Shift+S` (in the editor) |
+| Import a panel from a file | `Ctrl+O` |
 | Undo | `Ctrl+Z` |
 | Redo | `Ctrl+Shift+Z` or `Ctrl+Y` |
 | Delete selected | `Delete` or `Backspace` |

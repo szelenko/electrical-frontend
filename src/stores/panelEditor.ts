@@ -328,6 +328,39 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
     selection.value = ref
   }
 
+  /** Frontend validation before a request: shows the violations like a 422 would and returns true when there are any. */
+  function rejectLocally(snapshot: PanelContent): boolean {
+    const local = validateContent(snapshot)
+    if (local.length === 0) return false
+    // The backend would answer 422 with the same paths: show them without sending the request.
+    const grouped = new Map<string, ResolvedViolation>()
+    for (const v of local) {
+      const existing = grouped.get(v.propertyPath)
+      if (existing) {
+        existing.details.push(v)
+      } else {
+        grouped.set(v.propertyPath, {
+          propertyPath: v.propertyPath,
+          details: [v],
+          item: resolveViolationItem(snapshot, v.propertyPath),
+        })
+      }
+    }
+    const violations = [...grouped.values()]
+    saveError.value = { kind: 'validation', violations }
+    const first = violations.find((v) => v.item)
+    if (first?.item) selection.value = first.item
+    return true
+  }
+
+  /** Selects the first item a validation error points at (it must still exist). */
+  function selectFirstViolation(error: SaveError) {
+    if (error.kind !== 'validation' || !index.value) return
+    const idx = index.value
+    const first = error.violations.find((v) => v.item && itemExists(idx, v.item))
+    if (first?.item) selection.value = first.item
+  }
+
   /**
    * One save at a time. On success the version and the saved snapshot (the exact reference that
    * was sent) are adopted; local content is never replaced by the response. An auth failure is not
@@ -338,28 +371,7 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
     const snapshot = content.value
     if (id === null || snapshot === null || !canSave.value) return 'skipped'
     const mine = generation
-    const local = validateContent(snapshot)
-    if (local.length > 0) {
-      // The backend would answer 422 with the same paths: show them without sending the request.
-      const grouped = new Map<string, ResolvedViolation>()
-      for (const v of local) {
-        const existing = grouped.get(v.propertyPath)
-        if (existing) {
-          existing.details.push(v)
-        } else {
-          grouped.set(v.propertyPath, {
-            propertyPath: v.propertyPath,
-            details: [v],
-            item: resolveViolationItem(snapshot, v.propertyPath),
-          })
-        }
-      }
-      const violations = [...grouped.values()]
-      saveError.value = { kind: 'validation', violations }
-      const first = violations.find((v) => v.item)
-      if (first?.item) selection.value = first.item
-      return 'failed'
-    }
+    if (rejectLocally(snapshot)) return 'failed'
     saving.value = true
     saveError.value = null
     try {
@@ -376,13 +388,52 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
       if (mine !== generation) return 'stale'
       const classified = classify(error, snapshot)
       saveError.value = classified
-      if (classified.kind === 'validation' && index.value) {
-        const first = classified.violations.find(
-          (v) => v.item && itemExists(index.value as ContentIndex, v.item),
-        )
-        if (first?.item) selection.value = first.item
-      }
+      selectFirstViolation(classified)
       return 'failed'
+    } finally {
+      if (mine === generation) saving.value = false
+    }
+  }
+
+  /** Frontend validation of the open content (no request): shows the violations like a failed save; true when valid. */
+  function validateOpenContent(): boolean {
+    return content.value !== null && !rejectLocally(content.value)
+  }
+
+  /**
+   * "Save as": sends the current content (unsaved changes included) as a NEW panel; the source
+   * session is left alone (the caller opens the copy, which replaces the session). Content
+   * violations (local or 422) are shown like save errors and resolve to `failed`; a name error or
+   * any other failure is thrown (the dialog shows it).
+   */
+  async function saveAs(
+    newName: string,
+  ): Promise<{ status: 'created'; panel: Panel } | { status: 'failed' }> {
+    const id = panelId.value
+    const snapshot = content.value
+    if (id === null || snapshot === null || saving.value || readOnly.value)
+      return { status: 'failed' }
+    if (rejectLocally(snapshot)) return { status: 'failed' }
+    const mine = generation
+    saving.value = true
+    saveError.value = null
+    try {
+      const panel = await panelsApi.copy(id, newName, snapshot)
+      return mine === generation ? { status: 'created', panel } : { status: 'failed' }
+    } catch (error) {
+      if (mine !== generation) return { status: 'failed' }
+      if (error instanceof ApiError && error.status === 422) {
+        const classified = classify(error, snapshot)
+        const onlyName =
+          classified.kind === 'validation' &&
+          classified.violations.every((v) => v.propertyPath === 'name')
+        if (classified.kind === 'validation' && !onlyName) {
+          saveError.value = classified
+          selectFirstViolation(classified)
+          return { status: 'failed' }
+        }
+      }
+      throw error
     } finally {
       if (mine === generation) saving.value = false
     }
@@ -449,6 +500,8 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
     redo,
     select,
     save,
+    saveAs,
+    validateOpenContent,
     noteRenamed,
     markConflict,
     clear,

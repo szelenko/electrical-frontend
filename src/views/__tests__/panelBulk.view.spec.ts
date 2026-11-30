@@ -3,6 +3,15 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { fullPanelJson, jsonResponse, ldList, problem, routeFetch } from '@/test/http'
 import { mountView } from '@/test/mountView'
+import {
+  menuItem,
+  mountMenuBar,
+  openMenu,
+  press,
+  settle,
+  signIn,
+  unmountMenuBars,
+} from '@/test/menu'
 import { applyLocale, t } from '@/i18n'
 import HomeView from '../HomeView.vue'
 
@@ -22,6 +31,8 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  unmountMenuBars()
+  document.body.innerHTML = ''
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
@@ -29,13 +40,20 @@ afterEach(() => {
 })
 
 const p = (id: string, name = id) => fullPanelJson({ id, name })
-const exportAllButton = (w: VueWrapper) => w.get('[data-testid="export-all"]')
 const rowExportButtons = (w: VueWrapper) =>
   w.findAll('button').filter((b) => b.text() === t('panels.file.export'))
-const importButton = (w: VueWrapper) =>
-  w
-    .findAll('button')
-    .find((b) => b.text().includes(t('panels.file.import')) || b.text().startsWith('Імпорт…'))!
+
+/** The home page with the app menu next to it; the File menu and its Backup submenu are rendered once. */
+async function mountHome() {
+  const m = await mountView(HomeView, '/', {}, (pinia) => signIn(pinia))
+  mountMenuBar(m.pinia, m.router)
+  await flushPromises()
+  await openMenu('file')
+  await press(document.querySelector('[data-testid="menu-file-backup"]'))
+  return m
+}
+const exportAllButton = () => menuItem('menu-file-export-all')
+const importItem = () => menuItem('menu-file-import')
 const bulk = (w: VueWrapper) => w.find('[data-testid="bulk-result"]')
 const lis = (w: VueWrapper) => w.findAll('[data-testid="bulk-result"] li').map((l) => l.text())
 
@@ -57,11 +75,12 @@ const fileResponse = () =>
     },
   })
 
-async function chooseFiles(wrapper: VueWrapper, files: File[]) {
-  const input = wrapper.get('[data-testid="import-input"]')
-  Object.defineProperty(input.element, 'files', { value: files, configurable: true })
-  Object.defineProperty(input.element, 'value', { set: vi.fn(), configurable: true })
-  await input.trigger('change')
+async function chooseFiles(_wrapper: VueWrapper, files: File[]) {
+  const input = document.querySelector<HTMLInputElement>('[data-testid="import-input"]')!
+  Object.defineProperty(input, 'files', { value: files, configurable: true })
+  Object.defineProperty(input, 'value', { set: vi.fn(), configurable: true })
+  input.dispatchEvent(new Event('change'))
+  await settle()
 }
 const jsonFile = (name = 'щит.json') =>
   new File(['{"formatVersion":1}'], name, { type: 'application/json' })
@@ -89,16 +108,22 @@ const bulkBody = (results: unknown[]) => ({
 })
 
 describe('HomeView: Export all', () => {
-  it('is disabled while the list is empty and enabled when there are panels', async () => {
-    routeFetch({ 'GET /panels?page=1': () => ldList([]) })
-    const empty = await mountView(HomeView)
-    await flushPromises()
-    expect(exportAllButton(empty.wrapper).attributes('disabled')).toBeDefined()
-
-    routeFetch({ 'GET /panels?page=1': () => ldList([p('a')]) })
-    const filled = await mountView(HomeView)
-    await flushPromises()
-    expect(exportAllButton(filled.wrapper).attributes('disabled')).toBeUndefined()
+  it('is enabled even for an empty list; the server answer is shown as an error', async () => {
+    routeFetch({
+      'GET /panels?page=1': () => ldList([]),
+      'GET /panels/export': () =>
+        jsonResponse(422, {
+          violations: [{ propertyPath: '', message: 'none', code: 'export.nothing_to_export' }],
+        }),
+    })
+    const { wrapper } = await mountHome()
+    expect(exportAllButton().attributes('disabled')).toBeUndefined()
+    await exportAllButton().trigger('click')
+    expect(wrapper.findAll('.v-alert li').map((l) => l.text())).toEqual([
+      t('panels.file.exportAllFailed'),
+      t('violations.export.nothing_to_export'),
+    ])
+    expect(clicks).toHaveLength(0)
   })
 
   it('downloads the archive under the server name and shows the notice', async () => {
@@ -106,9 +131,9 @@ describe('HomeView: Export all', () => {
       'GET /panels?page=1': () => ldList([p('a')]),
       'GET /panels/export': () => zipResponse({ 'X-Panels-Skipped': '0' }),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     expect(f.count('GET /panels/export')).toBe(1)
     expect(clicks).toEqual([{ href: 'blob:z', download: 'electrical-panels-2026-11-30.zip' }])
@@ -128,9 +153,9 @@ describe('HomeView: Export all', () => {
       'GET /panels?page=1': () => ldList([p('a')]),
       'GET /panels/export': () => zipResponse({ 'X-Panels-Skipped': '2' }),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     const statuses = wrapper.findAll('[role="status"]').map((s) => s.text())
     expect(statuses).toEqual([
@@ -148,20 +173,20 @@ describe('HomeView: Export all', () => {
       'GET /panels?page=1': () => ldList([p('a'), p('b')]),
       'GET /panels/export': () => new Promise<Response>((r) => (finish = r)) as never,
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
-    expect(exportAllButton(wrapper).attributes('disabled')).toBeDefined()
-    expect(importButton(wrapper).attributes('disabled')).toBeDefined()
+    expect(exportAllButton().attributes('disabled')).toBeDefined()
+    expect(importItem().attributes('disabled')).toBeDefined()
     expect(rowExportButtons(wrapper)).toHaveLength(2)
     expect(rowExportButtons(wrapper).every((b) => b.attributes('disabled') !== undefined)).toBe(
       true,
     )
     finish(zipResponse())
     await flushPromises()
-    expect(exportAllButton(wrapper).attributes('disabled')).toBeUndefined()
-    expect(importButton(wrapper).attributes('disabled')).toBeUndefined()
+    expect(exportAllButton().attributes('disabled')).toBeUndefined()
+    expect(importItem().attributes('disabled')).toBeUndefined()
     expect(rowExportButtons(wrapper).every((b) => b.attributes('disabled') === undefined)).toBe(
       true,
     )
@@ -173,14 +198,14 @@ describe('HomeView: Export all', () => {
       'GET /panels?page=1': () => ldList([p('a')]),
       'GET /panels/a/export': () => new Promise<Response>((r) => (finish = r)) as never,
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await rowExportButtons(wrapper)[0]!.trigger('click')
     await flushPromises()
-    expect(exportAllButton(wrapper).attributes('disabled')).toBeDefined()
+    expect(exportAllButton().attributes('disabled')).toBeDefined()
     finish(fileResponse())
     await flushPromises()
-    expect(exportAllButton(wrapper).attributes('disabled')).toBeUndefined()
+    expect(exportAllButton().attributes('disabled')).toBeUndefined()
   })
 
   it('disables Export all while importing', async () => {
@@ -189,14 +214,14 @@ describe('HomeView: Export all', () => {
       'GET /panels?page=1': () => ldList([p('a')]),
       'POST /panels/import': () => new Promise<Response>((r) => (finish = r)) as never,
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile()])
     await flushPromises()
-    expect(exportAllButton(wrapper).attributes('disabled')).toBeDefined()
+    expect(exportAllButton().attributes('disabled')).toBeDefined()
     finish(jsonResponse(200, bulkBody([])))
     await flushPromises()
-    expect(exportAllButton(wrapper).attributes('disabled')).toBeUndefined()
+    expect(exportAllButton().attributes('disabled')).toBeUndefined()
   })
 
   it('shows the nothing_to_export error', async () => {
@@ -207,9 +232,9 @@ describe('HomeView: Export all', () => {
           violations: [{ propertyPath: '', message: 'none', code: 'export.nothing_to_export' }],
         }),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     expect(wrapper.findAll('.v-alert li').map((l) => l.text())).toEqual([
       t('panels.file.exportAllFailed'),
@@ -217,7 +242,7 @@ describe('HomeView: Export all', () => {
     ])
     expect(clicks).toHaveLength(0)
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
-    expect(exportAllButton(wrapper).attributes('disabled')).toBeUndefined()
+    expect(exportAllButton().attributes('disabled')).toBeUndefined()
   })
 
   it('shows the 429 retry delay', async () => {
@@ -225,9 +250,9 @@ describe('HomeView: Export all', () => {
       'GET /panels?page=1': () => ldList([p('a')]),
       'GET /panels/export': () => problem(429, 'rate_limited', { 'Retry-After': '30' }),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     expect(wrapper.findAll('.v-alert li').map((l) => l.text())).toEqual([
       t('panels.file.exportAllFailed'),
@@ -246,7 +271,7 @@ describe('HomeView: bulk import result', () => {
           ? jsonResponse(201, p('n1', 'Один'))
           : jsonResponse(200, bulkBody([okItem('x.json', 'n2'), failedItem('y.json')])),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [jsonFile('one.json'), zipFile('pack.zip')])
     await flushPromises()
@@ -269,7 +294,7 @@ describe('HomeView: bulk import result', () => {
       'POST /panels/import': () =>
         jsonResponse(200, bulkBody([okItem('a.json'), failedItem('b.json'), okItem('c.json')])),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile()])
     await flushPromises()
@@ -289,7 +314,7 @@ describe('HomeView: bulk import result', () => {
       'POST /panels/import': () =>
         jsonResponse(200, bulkBody([okItem('a.json'), failedItem('b.json')])),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile()])
     await flushPromises()
@@ -312,7 +337,7 @@ describe('HomeView: bulk import result', () => {
       'POST /panels/import': () =>
         jsonResponse(200, bulkBody([failedItem('big.json', listed, { violationCount: 35 })])),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile()])
     await flushPromises()
@@ -337,7 +362,7 @@ describe('HomeView: bulk import result', () => {
           ]),
         ),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile()])
     await flushPromises()
@@ -352,7 +377,7 @@ describe('HomeView: bulk import result', () => {
       'GET /panels?page=1': () => ldList([]),
       'POST /panels/import': () => jsonResponse(200, bulkBody([okItem('a.json', 'n1', 3)])),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile()])
     await flushPromises()
@@ -374,7 +399,7 @@ describe('HomeView: bulk import result', () => {
         'GET /panels?page=1': () => ldList([]),
         'POST /panels/import': () => jsonResponse(200, many(20)),
       })
-      const { wrapper } = await mountView(HomeView)
+      const { wrapper } = await mountHome()
       await flushPromises()
       await chooseFiles(wrapper, [zipFile()])
       await flushPromises()
@@ -387,7 +412,7 @@ describe('HomeView: bulk import result', () => {
         'GET /panels?page=1': () => ldList([]),
         'POST /panels/import': () => jsonResponse(200, many(21)),
       })
-      const { wrapper } = await mountView(HomeView)
+      const { wrapper } = await mountHome()
       await flushPromises()
       await chooseFiles(wrapper, [zipFile()])
       await flushPromises()
@@ -414,7 +439,7 @@ describe('HomeView: bulk import result', () => {
         'GET /panels?page=1': () => ldList([]),
         'POST /panels/import': () => jsonResponse(200, bulkBody(results)),
       })
-      const { wrapper } = await mountView(HomeView)
+      const { wrapper } = await mountHome()
       await flushPromises()
       await chooseFiles(wrapper, [zipFile()])
       await flushPromises()
@@ -427,7 +452,7 @@ describe('HomeView: bulk import result', () => {
         'GET /panels?page=1': () => ldList([]),
         'POST /panels/import': () => jsonResponse(200, many(21)),
       })
-      const { wrapper } = await mountView(HomeView)
+      const { wrapper } = await mountHome()
       await flushPromises()
       await chooseFiles(wrapper, [zipFile()])
       await flushPromises()
@@ -444,7 +469,7 @@ describe('HomeView: bulk import result', () => {
       'GET /panels?page=1': () => ldList([]),
       'POST /panels/import': () => jsonResponse(200, bulkBody([okItem('a.json')])),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile()])
     await flushPromises()
@@ -462,7 +487,7 @@ describe('HomeView: bulk import result', () => {
           violations: [{ propertyPath: '', message: 'bad', code: 'import.invalid_archive' }],
         }),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile('bad.zip')])
     await flushPromises()
@@ -476,7 +501,7 @@ describe('HomeView: bulk import result', () => {
 
   it('rejects an archive over 50 MiB without uploading it', async () => {
     const f = routeFetch({ 'GET /panels?page=1': () => ldList([]) })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     const big = zipFile('big.zip')
     Object.defineProperty(big, 'size', { value: 50 * 1024 * 1024 + 1 })
@@ -488,7 +513,7 @@ describe('HomeView: bulk import result', () => {
 
   it('reports an unsupported extension without any upload', async () => {
     const f = routeFetch({ 'GET /panels?page=1': () => ldList([]) })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [new File(['x'], 'notes.txt')])
     await flushPromises()
@@ -501,7 +526,7 @@ describe('HomeView: bulk import result', () => {
       'GET /panels?page=1': () => ldList([]),
       'POST /panels/import': () => problem(429, 'rate_limited', { 'Retry-After': '90' }),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile('a.zip'), zipFile('b.zip'), jsonFile('c.json')])
     await flushPromises()
@@ -514,7 +539,7 @@ describe('HomeView: bulk import result', () => {
     )
   })
 
-  it('shows the progress on the Import button while several files are processed', async () => {
+  it('shows the progress on the page while several files are processed', async () => {
     let finishSecond!: (r: Response) => void
     let n = 0
     routeFetch({
@@ -524,16 +549,17 @@ describe('HomeView: bulk import result', () => {
           ? jsonResponse(201, p('n1'))
           : (new Promise<Response>((r) => (finishSecond = r)) as never),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [jsonFile('a.json'), jsonFile('b.json')])
     await flushPromises()
-    expect(importButton(wrapper).text()).toContain(
+    expect(wrapper.get('[role="status"]').text()).toBe(
       t('panels.file.importing', { done: 1, total: 2 }),
     )
     finishSecond(jsonResponse(201, p('n2')))
-    await flushPromises()
-    expect(importButton(wrapper).text()).toBe(t('panels.file.import'))
+    await settle()
+    expect(wrapper.text()).not.toContain(t('panels.file.importing', { done: 1, total: 2 }))
+    expect(importItem().attributes('disabled')).toBeUndefined()
   })
 
   it('a single .json keeps the old flow (success alert with role=status, no bulk alert)', async () => {
@@ -541,7 +567,7 @@ describe('HomeView: bulk import result', () => {
       'GET /panels?page=1': () => ldList([]),
       'POST /panels/import': () => jsonResponse(201, p('n', 'Щит (імпорт)')),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [jsonFile()])
     await flushPromises()
@@ -553,7 +579,7 @@ describe('HomeView: bulk import result', () => {
 
   it('a single unsupported file is a bulk failure, not the single-file error', async () => {
     routeFetch({ 'GET /panels?page=1': () => ldList([]) })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [new File(['x'], 'a.txt')])
     await flushPromises()
@@ -570,7 +596,7 @@ describe('HomeView: notices are cleared across operations', () => {
       'GET /panels/a/export': () => fileResponse(),
       'GET /panels/export': () => zipResponse({ 'X-Panels-Skipped': '1' }),
     })
-    const m = await mountView(HomeView)
+    const m = await mountHome()
     await flushPromises()
     await chooseFiles(m.wrapper, [zipFile()])
     await flushPromises()
@@ -588,7 +614,7 @@ describe('HomeView: notices are cleared across operations', () => {
 
   it('starting Export all clears the bulk result and a previous export notice', async () => {
     const { wrapper } = await withBulkResult()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     expect(bulk(wrapper).exists()).toBe(false)
     expect(wrapper.findAll('[role="status"]').map((s) => s.text())).toEqual([
@@ -599,7 +625,7 @@ describe('HomeView: notices are cleared across operations', () => {
 
   it('a following import clears the export notice and the skipped info', async () => {
     const { wrapper } = await withBulkResult()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     expect(wrapper.findAll('[role="status"]')).toHaveLength(2)
     await chooseFiles(wrapper, [zipFile('second.zip')])
@@ -621,9 +647,9 @@ describe('HomeView: notices are cleared across operations', () => {
       'GET /panels/export': () => problem(429, 'rate_limited'),
       'POST /panels/import': () => jsonResponse(200, bulkBody([okItem('x.json')])),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain(t('panels.file.exportAllFailed'))
     await chooseFiles(wrapper, [zipFile()])
@@ -638,12 +664,12 @@ describe('HomeView: notices are cleared across operations', () => {
       'POST /panels/import': () => jsonResponse(201, p('n', 'Щит')),
       'GET /panels/export': () => zipResponse(),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [jsonFile()])
     await flushPromises()
     expect(wrapper.get('[role="status"]').text()).toContain('Щит')
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     expect(wrapper.findAll('[role="status"]')).toHaveLength(1)
     expect(wrapper.get('[role="status"]').text()).toContain(
@@ -659,7 +685,7 @@ describe('HomeView: language switch re-translates the notices', () => {
       'POST /panels/import': () =>
         jsonResponse(200, bulkBody([okItem('a.json'), failedItem('b.json')])),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
     await chooseFiles(wrapper, [zipFile()])
     await flushPromises()
@@ -680,9 +706,9 @@ describe('HomeView: language switch re-translates the notices', () => {
       'GET /panels?page=1': () => ldList([p('a')]),
       'GET /panels/export': () => zipResponse({ 'X-Panels-Skipped': '2' }),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     applyLocale('en')
     await nextTick()
@@ -700,9 +726,9 @@ describe('HomeView: language switch re-translates the notices', () => {
           violations: [{ propertyPath: '', message: 'none', code: 'export.nothing_to_export' }],
         }),
     })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper } = await mountHome()
     await flushPromises()
-    await exportAllButton(wrapper).trigger('click')
+    await exportAllButton().trigger('click')
     await flushPromises()
     applyLocale('en')
     await nextTick()

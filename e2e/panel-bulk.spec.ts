@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { mockApi, panelContent, server } from './support'
+import { chooseBackup, mockApi, panelContent, server } from './support'
 
 // Bulk export / import of panel files (the API is mocked; nothing real is stored).
 
@@ -104,6 +104,10 @@ async function mockBulk(page: Page, initial: string[]) {
       return json(200, { member: panels.map(full), totalItems: panels.length })
     if (path === '/panels/export' && req.method() === 'GET') {
       requests.exportAll++
+      if (panels.length === 0)
+        return json(422, {
+          violations: [{ code: 'export.nothing_to_export', message: 'None', propertyPath: '' }],
+        })
       const zip = buildZip(
         panels.map((p) => ({
           name: `${p.name}.json`,
@@ -166,7 +170,7 @@ test('Export all downloads electrical-panels-*.zip with every panel file', async
   await expect(page.getByRole('link', { name: 'Щит А', exact: true })).toBeVisible()
 
   const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Експортувати все' }).click()
+  await chooseBackup(page, 'menu-file-export-all')
   const download = await downloadPromise
   expect(download.suggestedFilename()).toMatch(/^electrical-panels-.+\.zip$/)
   const entries = readZip(await readFile(await download.path()))
@@ -176,12 +180,27 @@ test('Export all downloads electrical-panels-*.zip with every panel file', async
   await expect(page.getByText('Не експортовано 1 щит')).toBeVisible()
 })
 
-test('Export all is disabled when there are no panels', async ({ page }) => {
+test('Export all with no panels shows the "nothing to export" answer and downloads nothing', async ({
+  page,
+}) => {
   const { requests } = await mockBulk(page, [])
   await page.goto('/')
   await expect(page.getByText('У вас ще немає щитів')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Експортувати все' })).toBeDisabled()
-  expect(requests.exportAll).toBe(0)
+  await chooseBackup(page, 'menu-file-export-all')
+  await expect(page.getByText('Немає щитів для експорту.')).toBeVisible()
+  expect(requests.exportAll).toBe(1)
+})
+
+test('Export all is offered from another page: it goes to the panel list first', async ({
+  page,
+}) => {
+  const { requests } = await mockBulk(page, ['Щит А'])
+  await page.goto('/account')
+  const downloadPromise = page.waitForEvent('download')
+  await chooseBackup(page, 'menu-file-export-all')
+  await downloadPromise
+  await expect(page).toHaveURL(/\/$/)
+  expect(requests.exportAll).toBe(1)
 })
 
 test('imports a zip with one invalid entry: summary and refreshed list', async ({ page }) => {
@@ -194,7 +213,7 @@ test('imports a zip with one invalid entry: summary and refreshed list', async (
     { name: 'Існуючий.json', data: JSON.stringify({ formatVersion: 1, name: 'Існуючий' }) },
     { name: 'зламаний.json', data: 'this is not json' },
   ])
-  await page.getByTestId('import-input').setInputFiles({
+  await page.getByTestId('restore-input').setInputFiles({
     name: 'щити.zip',
     mimeType: 'application/zip',
     buffer: zip,
@@ -216,19 +235,31 @@ test('imports a zip with one invalid entry: summary and refreshed list', async (
   await expect(result).toHaveCount(0)
 })
 
-test('imports several files at once (json and zip) and shows one summary', async ({ page }) => {
-  await mockBulk(page, [])
+test('Restore from backup takes an archive; a file of another type is reported, not uploaded', async ({
+  page,
+}) => {
+  const { requests } = await mockBulk(page, [])
   await page.goto('/')
   const zip = buildZip([{ name: 'a.json', data: JSON.stringify({ formatVersion: 1, name: 'А' }) }])
-  await page.getByTestId('import-input').setInputFiles([
-    { name: 'pack.zip', mimeType: 'application/zip', buffer: zip },
-    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') },
-  ])
+  await page.getByTestId('restore-input').setInputFiles({
+    name: 'pack.zip',
+    mimeType: 'application/zip',
+    buffer: zip,
+  })
   await expect(
-    page.getByRole('status').filter({ hasText: 'Імпортовано: 1, з помилками: 1' }),
+    page.getByRole('status').filter({ hasText: 'Імпортовано: 1, з помилками: 0' }),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: 'А', exact: true })).toBeVisible()
+  await page.getByTestId('restore-input').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('x'),
+  })
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Імпортовано: 0, з помилками: 1' }),
   ).toBeVisible()
   await expect(page.getByTestId('bulk-result')).toContainText(
     'Непідтримуваний тип файлу: потрібен .json або .zip.',
   )
-  await expect(page.getByRole('link', { name: 'А', exact: true })).toBeVisible()
+  expect(requests.importContentTypes).toEqual(['application/zip'])
 })

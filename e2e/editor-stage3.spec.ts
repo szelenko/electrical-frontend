@@ -9,6 +9,7 @@ import {
   press,
   rail,
   rowBlock,
+  saveFromMenu,
   server,
 } from './support'
 
@@ -35,7 +36,6 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 
 const cableWire = (page: Page, n: number) =>
   page.locator(`[data-ep-kind="cableWire"][data-ep-a="${id(n)}"]`)
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 /** A pole contact of an item whose id is only known from the DOM. */
 async function itemId(locator: Locator): Promise<string> {
@@ -115,7 +115,7 @@ test('a terminal-row block takes wires on its top and bottom and saves the conta
   await expect(page.getByTestId('wire')).toHaveCount(2)
   await expect(page.getByTestId('drawing-start')).toHaveCount(0)
 
-  await button(page, 'Зберегти').click()
+  await saveFromMenu(page)
   await expect(page.getByText('Усі зміни збережено')).toBeVisible()
   const saved = s.puts[0]!.content as {
     terminalRow: {

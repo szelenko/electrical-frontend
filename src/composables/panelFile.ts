@@ -1,13 +1,12 @@
-import { computed, ref } from 'vue'
 import { ApiError } from '@/api/problem'
 import { describeError } from '@/api/errorMessages'
 import { panelsApi, type ImportViolation, type PanelFile } from '@/api/panels'
-import type { MessageKey, TranslateParams } from '@/domain/translate'
+import type { MessageKey } from '@/domain/translate'
 import { violationParameters, violationText, type ViolationInfo } from '@/domain/violation'
 import { t } from '@/i18n'
 
 /** Saves a blob through a temporary object URL. */
-function saveBlob(file: PanelFile): void {
+export function saveBlob(file: PanelFile): void {
   const url = URL.createObjectURL(file.blob)
   const link = document.createElement('a')
   link.href = url
@@ -195,79 +194,4 @@ export async function importFiles(
     onProgress?.(index + 1, files.length)
   }
   return entries
-}
-
-interface Message {
-  key: MessageKey
-  params?: TranslateParams
-}
-
-/**
- * Export of a panel's saved version from a list: busy flags, success notices and error lines.
- * Messages are stored as keys / raw errors and translated in computeds, so they follow the
- * language switcher.
- */
-export function usePanelFileExport() {
-  const busyId = ref<string | null>(null)
-  const exportingAll = ref(false)
-  const noticeMessage = ref<Message | null>(null)
-  const skipped = ref(0)
-  const failure = ref<{ headline: MessageKey; error: unknown; trashed: boolean } | null>(null)
-
-  const notice = computed(() =>
-    noticeMessage.value ? t(noticeMessage.value.key, noticeMessage.value.params) : '',
-  )
-  const skippedNotice = computed(() =>
-    skipped.value > 0 ? t('panels.file.skipped', { n: skipped.value }) : '',
-  )
-  const errors = computed(() =>
-    failure.value
-      ? [
-          t(failure.value.headline),
-          ...describeFileError(failure.value.error, { trashed: failure.value.trashed }),
-        ]
-      : [],
-  )
-
-  /** Drops every export notice and error (an import is starting). */
-  function clear() {
-    noticeMessage.value = null
-    skipped.value = 0
-    failure.value = null
-  }
-
-  async function exportPanel(id: string, name: string, trashed = false) {
-    if (busyId.value !== null || exportingAll.value) return
-    busyId.value = id
-    clear()
-    try {
-      noticeMessage.value = {
-        key: 'panels.file.exported',
-        params: { name: await downloadPanelFile(id, name) },
-      }
-    } catch (e) {
-      failure.value = { headline: 'panels.file.exportFailed', error: e, trashed }
-    } finally {
-      busyId.value = null
-    }
-  }
-
-  /** Downloads every active panel as one archive. */
-  async function exportAll() {
-    if (busyId.value !== null || exportingAll.value) return
-    exportingAll.value = true
-    clear()
-    try {
-      const archive = await panelsApi.exportAll()
-      saveBlob(archive)
-      noticeMessage.value = { key: 'panels.file.exportedAll', params: { name: archive.filename } }
-      skipped.value = archive.skipped
-    } catch (e) {
-      failure.value = { headline: 'panels.file.exportAllFailed', error: e, trashed: false }
-    } finally {
-      exportingAll.value = false
-    }
-  }
-
-  return { busyId, notice, errors, exportingAll, skippedNotice, exportPanel, exportAll, clear }
 }

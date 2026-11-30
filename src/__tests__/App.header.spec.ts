@@ -1,4 +1,4 @@
-/** The app bar: the "My panels" link follows the route and the session. */
+/** The app bar: the title link and the menu follow the session; profile save notices. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -9,6 +9,7 @@ import { vuetify } from '@/plugins/vuetify'
 import { useAppTheme } from '@/composables/useAppTheme'
 import { localeNotSaved } from '@/composables/localeNotice'
 import { useAuthStore } from '@/stores/auth'
+import { menuEl, openMenu, press } from '@/test/menu'
 
 const Stub = { template: '<div data-testid="page" />' }
 const routes = ['home:/', 'panel:/panels/:id', 'account:/account', 'trash:/trash', 'login:/login']
@@ -38,12 +39,7 @@ async function mountApp(path: string, authenticated: boolean) {
   return { wrapper, router, auth }
 }
 
-const link = () =>
-  [...document.body.querySelectorAll('header a, header button')].find(
-    (e) =>
-      e.getAttribute('aria-label') === t('panels.myPanels') ||
-      e.textContent?.trim() === t('panels.myPanels'),
-  )
+const title = () => document.body.querySelector<HTMLAnchorElement>('header a.app-title-link')
 
 afterEach(() => {
   localeNotSaved.value = false
@@ -51,39 +47,56 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('app bar "My panels" link', () => {
-  it.each(['/panels/abc', '/account', '/trash'])('is shown on %s when signed in', async (path) => {
-    await mountApp(path, true)
-    expect(link()).toBeDefined()
-  })
-
-  it('points home', async () => {
-    await mountApp('/account', true)
-    expect(link()!.getAttribute('href')).toBe('/')
-  })
-
-  it('is hidden on the home page', async () => {
-    await mountApp('/', true)
-    expect(link()).toBeUndefined()
-  })
-
-  it.each(['/panels/abc', '/account', '/login'])(
-    'is hidden on %s when signed out',
+describe('app bar title and menu', () => {
+  it.each(['/', '/panels/abc', '/account', '/trash', '/login'])(
+    'the title is a link home on %s',
     async (path) => {
-      await mountApp(path, false)
-      expect(link()).toBeUndefined()
+      await mountApp(path, true)
+      expect(title()!.getAttribute('href')).toBe('/')
+      expect(title()!.textContent).toBe(t('app.title'))
     },
   )
 
-  it('appears and disappears with the route and the session', async () => {
-    const { router, auth } = await mountApp('/', true)
-    expect(link()).toBeUndefined()
-    await router.push('/account')
+  it('clicking the title goes home', async () => {
+    const { router } = await mountApp('/account', true)
+    title()!.click()
     await flushPromises()
-    expect(link()).toBeDefined()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+
+  it('has no separate "My panels", language, appearance or help buttons any more (menus only)', async () => {
+    await mountApp('/account', true)
+    const labels = [...document.body.querySelectorAll('header button, header a')]
+      .map((e) => e.getAttribute('aria-label') ?? '')
+      .filter(Boolean)
+    expect(labels).toEqual([t('menu.compact')])
+    expect(document.body.querySelector('footer')).toBeNull()
+    expect(document.body.querySelector('[data-testid="help-button"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="appearance-menu"]')).toBeNull()
+  })
+
+  it('offers the File menu only when signed in', async () => {
+    await mountApp('/account', true)
+    await openMenu('file')
+    expect(menuEl('menu-file-new')).not.toBeNull()
+  })
+
+  it('has no File menu when signed out, but keeps Settings and Help', async () => {
+    await mountApp('/login', false)
+    expect(document.body.querySelector('[data-testid="menu-compact-file"]')).toBeNull()
+    await openMenu('settings')
+    expect(menuEl('menu-settings-language')).not.toBeNull()
+    expect(menuEl('menu-settings-account')).toBeNull()
+  })
+
+  it('the File menu appears and disappears with the session', async () => {
+    const { auth } = await mountApp('/', true)
+    await press(document.body.querySelector('[data-testid="menu-compact"]'))
+    expect(menuEl('menu-compact-file')).not.toBeNull()
     auth.status = 'anonymous'
     await flushPromises()
-    expect(link()).toBeUndefined()
+    expect(document.body.querySelector('[data-testid="menu-compact-file"]')).toBeNull()
   })
 
   it('provides the empty #app-header-actions slot inside the bar', async () => {

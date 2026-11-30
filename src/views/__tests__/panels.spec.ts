@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { fullPanelJson, jsonResponse, ldList, problem, routeFetch } from '@/test/http'
 import { mountView, viewGlobal } from '@/test/mountView'
@@ -9,6 +9,7 @@ import PanelView from '../PanelView.vue'
 import { addRail } from '@/domain/commands'
 import { useAuthStore } from '@/stores/auth'
 import { usePanelEditorStore } from '@/stores/panelEditor'
+import { chooseFileItem, mountMenuBar, settle, signIn, unmountMenuBars } from '@/test/menu'
 import { alertText, hasAlert, alertsIn, fieldMessages } from '@/test/a11y'
 
 let confirm: ReturnType<typeof vi.spyOn>
@@ -18,6 +19,8 @@ beforeEach(() => {
   confirm = vi.spyOn(window, 'confirm')
 })
 afterEach(() => {
+  unmountMenuBars()
+  document.body.innerHTML = ''
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
@@ -61,17 +64,34 @@ describe('HomeView', () => {
     expect(wrapper.text()).not.toContain('У вас ще немає щитів')
   })
 
-  it('creates a panel and navigates to it', async () => {
+  /** Mounts the home page with the app menu next to it and opens File > New panel. */
+  async function openCreate() {
+    const m = await mountView(HomeView, '/', {}, (pinia) => signIn(pinia))
+    mountMenuBar(m.pinia, m.router)
+    await flushPromises()
+    await chooseFileItem('menu-file-new')
+    return m
+  }
+  const dialogWrapper = () => new DOMWrapper(dialog())
+  const dialog = () => document.querySelector<HTMLElement>('[data-testid="new-panel-dialog"]')!
+  async function submitName(name: string) {
+    const input = dialog().querySelector('input')!
+    input.value = name
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+    dialog()
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }))
+    await settle()
+  }
+
+  it('creates a panel from the menu and navigates to it', async () => {
     const f = routeFetch({
       'GET /panels?page=1': () => ldList([]),
       'POST /panels': () => jsonResponse(201, p('new', 'Новий')),
     })
-    const { wrapper, router } = await mountView(HomeView)
-    await flushPromises()
-    await buttonByText(wrapper, 'Створити щит').trigger('click')
-    await wrapper.get('form input').setValue('  Новий  ')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
+    const { router } = await openCreate()
+    await submitName('  Новий  ')
     expect(JSON.parse(f.calls.find((c) => c.key === 'POST /panels')!.init.body as string)).toEqual({
       name: 'Новий',
     })
@@ -84,13 +104,9 @@ describe('HomeView', () => {
       'GET /panels?page=1': () => ldList([]),
       'POST /panels': () => problem(409, 'panel_name_conflict'),
     })
-    const { wrapper, router } = await mountView(HomeView)
-    await flushPromises()
-    await buttonByText(wrapper, 'Створити щит').trigger('click')
-    await wrapper.get('form input').setValue('Dup')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(alertText(wrapper.get('form'))).toContain('вже існує')
+    const { router } = await openCreate()
+    await submitName('Dup')
+    expect(alertText(dialogWrapper())).toContain('вже існує')
     expect(router.currentRoute.value.name).toBe('test')
   })
 
@@ -100,14 +116,10 @@ describe('HomeView', () => {
       'POST /panels': () =>
         jsonResponse(422, { violations: [{ propertyPath: 'name', message: 'Занадто довга' }] }),
     })
-    const { wrapper } = await mountView(HomeView)
-    await flushPromises()
-    await buttonByText(wrapper, 'Створити щит').trigger('click')
-    await wrapper.get('form input').setValue('x')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(fieldMessages(wrapper)[0]).toBe('Занадто довга')
-    expect(hasAlert(wrapper.get('form'))).toBe(false)
+    await openCreate()
+    await submitName('x')
+    expect(fieldMessages(dialogWrapper())[0]).toBe('Занадто довга')
+    expect(hasAlert(dialogWrapper())).toBe(false)
   })
 
   it('renames a panel in place', async () => {

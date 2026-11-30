@@ -1,7 +1,7 @@
 import { apiRequest } from './client'
 import { ApiError } from './problem'
 import { filenameFromDisposition } from './pdf'
-import type { components, paths } from './schema'
+import type { components, operations, paths } from './schema'
 import type { ViolationInfo } from '@/domain/violation'
 import {
   CABLE_SIDES,
@@ -568,6 +568,19 @@ export interface PanelFile {
   filename: string
 }
 
+type EmptyTrashResponse =
+  operations['api_panelstrash_delete']['responses'][200]['content']['application/json']
+
+/** `remaining`: panels may still be in the trash (stopped early, or an error ended the run). */
+export interface EmptyTrashResult {
+  deleted: number
+  remaining: boolean
+  error: unknown
+}
+
+/** Safety cap of the repeated empty-trash calls. */
+const EMPTY_TRASH_MAX_ROUNDS = 50
+
 export const panelsApi = {
   async list(page: number): Promise<PanelPage> {
     const { data } = await apiRequest<unknown>(`/panels?page=${page}`, { accept: LD })
@@ -669,6 +682,38 @@ export const panelsApi = {
       contentType: LD,
     })
     return normalizePanel(data)
+  },
+
+  /** "Save as": creates a NEW panel from the given content; the source is untouched. 409 duplicate name, 422 name / content violations, 404 trashed or unknown source. */
+  async copy(id: string, name: string, content: PanelContent): Promise<Panel> {
+    const body: Schemas['Panel.CopyPanelInput'] = { name, content: contentToPayload(content) }
+    const { data } = await apiRequest<Schemas['Panel']>(`/panels/${enc(id)}/copy`, {
+      method: 'POST',
+      body,
+      accept: LD,
+      contentType: LD,
+    })
+    return normalizePanel(data)
+  },
+
+  /**
+   * Permanently deletes every trashed panel. The server works within a time budget, so the call is
+   * repeated while it reports `remaining` (at most 50 rounds, stopping when a round deletes nothing).
+   * Never throws: a failure mid-way (429, network) is returned with the count deleted so far.
+   */
+  async emptyTrash(): Promise<EmptyTrashResult> {
+    let deleted = 0
+    for (let round = 0; round < EMPTY_TRASH_MAX_ROUNDS; round++) {
+      try {
+        const { data } = await apiRequest<EmptyTrashResponse>('/panels/trash', { method: 'DELETE' })
+        deleted += data.deleted
+        if (!data.remaining) return { deleted, remaining: false, error: null }
+        if (data.deleted === 0) break // no progress: do not spin
+      } catch (error) {
+        return { deleted, remaining: true, error }
+      }
+    }
+    return { deleted, remaining: true, error: null }
   },
 
   async rename(id: string, name: string): Promise<Panel> {

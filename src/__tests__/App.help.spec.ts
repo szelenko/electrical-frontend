@@ -1,4 +1,4 @@
-/** The help button of the app bar and the F1 shortcut open the user guide in the current language. */
+/** The Help menu of the app bar and the F1 shortcut open the user guide in the current language. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -7,6 +7,7 @@ import App from '@/App.vue'
 import { helpUrl } from '@/help'
 import { i18n, t } from '@/i18n'
 import { vuetify } from '@/plugins/vuetify'
+import { menuEl, openMenu, press as pressEl, unmountMenuBars } from '@/test/menu'
 
 const Stub = { template: '<div data-testid="page" />' }
 
@@ -17,15 +18,18 @@ async function mountApp() {
   setActivePinia(pinia)
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ name: 'login', path: '/login', component: Stub }],
+    routes: [
+      { name: 'login', path: '/login', component: Stub },
+      { name: 'home', path: '/', component: Stub },
+      { name: 'trash', path: '/trash', component: Stub },
+      { name: 'account', path: '/account', component: Stub },
+    ],
   })
   await router.push('/login')
   await router.isReady()
   wrapper = mount(App, { global: { plugins: [pinia, router, vuetify] }, attachTo: document.body })
   await flushPromises()
 }
-
-const button = () => document.body.querySelector<HTMLElement>('[data-testid="help-button"]')
 
 /** Dispatches a keydown on the document and returns the event (to read `defaultPrevented`). */
 function press(init: KeyboardEventInit): KeyboardEvent {
@@ -41,6 +45,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  unmountMenuBars()
   wrapper?.unmount()
   wrapper = null
   document.body.innerHTML = ''
@@ -48,18 +53,27 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('help button', () => {
-  it('is in the app bar with a localised label and title', async () => {
+/** Help > Documentation, through the (narrow-screen) hamburger of the app bar. */
+async function clickDocs() {
+  await openMenu('help')
+  await pressEl(menuEl('menu-help-docs'))
+}
+
+describe('Help menu', () => {
+  it('is in the app bar and lists the documentation with its F1 hint', async () => {
     await mountApp()
-    const el = button()!
-    expect(el.closest('header')).not.toBeNull()
-    expect(el.getAttribute('aria-label')).toBe(t('help.open'))
-    expect(el.getAttribute('title')).toBe(t('help.open'))
+    await openMenu('help')
+    const item = menuEl('menu-help-docs')!
+    expect(item.closest('header')).toBeNull() // menus are teleported; the bar holds the hamburger
+    expect(document.querySelector('header [data-testid="menu-compact"]')).not.toBeNull()
+    expect(item.textContent).toContain(t('menu.docs'))
+    expect(item.textContent).toContain('F1')
+    expect(item.getAttribute('aria-keyshortcuts')).toBe('F1')
   })
 
   it('opens the Ukrainian guide in a new tab on click', async () => {
     await mountApp()
-    button()!.click()
+    await clickDocs()
     expect(open).toHaveBeenCalledTimes(1)
     expect(open).toHaveBeenCalledWith(helpUrl('uk'), '_blank', 'noopener,noreferrer')
   })
@@ -68,13 +82,15 @@ describe('help button', () => {
     await mountApp()
     i18n.global.locale.value = 'en'
     await flushPromises()
-    expect(button()!.getAttribute('aria-label')).toBe('Help (F1)')
-    button()!.click()
+    await openMenu('help')
+    expect(menuEl('menu-help-docs')!.textContent).toContain('Documentation')
+    await pressEl(menuEl('menu-help-docs'))
     expect(open).toHaveBeenCalledWith(helpUrl('en'), '_blank', 'noopener,noreferrer')
   })
 
   it('opens nothing before it is clicked', async () => {
     await mountApp()
+    await openMenu('help')
     expect(open).not.toHaveBeenCalled()
   })
 })

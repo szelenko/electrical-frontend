@@ -316,3 +316,106 @@ export async function closeDialogWithEscape(page: Page) {
   await focusInDialog(page)
   await page.keyboard.press('Escape')
 }
+
+/** The three sections of the application menu in the app bar (File is shown only when signed in). */
+export type MenuSection = 'file' | 'settings' | 'help'
+
+/**
+ * Opens a menu section by its button; below `md` the sections sit in the hamburger (`menu-compact`)
+ * as submenus, which this opens instead.
+ */
+export async function openMenu(page: Page, section: MenuSection) {
+  const button = page.getByTestId(`menu-${section}`)
+  if ((await button.count()) > 0) {
+    // a click right after another menu closed can be swallowed by its closing transition: click until it is open
+    await expect(async () => {
+      if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+      await expect(button).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 })
+    }).toPass({ timeout: 10_000 })
+    return
+  }
+  const hamburger = page.getByTestId('menu-compact')
+  if ((await hamburger.getAttribute('aria-expanded')) !== 'true') await hamburger.click()
+  await expect(hamburger).toHaveAttribute('aria-expanded', 'true')
+  await page.getByTestId(`menu-compact-${section}`).click()
+}
+
+/** Waits until the whole menu (the section button, or the hamburger) is closed again. */
+export async function expectMenuClosed(page: Page, section: MenuSection) {
+  const button = page.getByTestId(`menu-${section}`)
+  const root = (await button.count()) > 0 ? button : page.getByTestId('menu-compact')
+  await expect(root).toHaveAttribute('aria-expanded', 'false')
+  // the closing transition still shows the menu: a click on the button during it would not reopen it
+  const overlay = await root.getAttribute('aria-controls')
+  if (overlay !== null)
+    await expect(page.locator(`[id="${overlay}"].v-overlay--active`)).toHaveCount(0)
+}
+
+/**
+ * Opens a section and clicks one of its items (by test id, e.g. `menu-file-save`). A click on an
+ * item closes the menu and this waits for that, so the next call starts from a closed menu;
+ * `keepOpen` is for items that open a submenu or keep the menu open (language, appearance, backup).
+ */
+export async function chooseMenu(
+  page: Page,
+  section: MenuSection,
+  item: string,
+  options: { keepOpen?: boolean } = {},
+) {
+  await openMenu(page, section)
+  await page.getByTestId(item).click()
+  if (options.keepOpen !== true) await expectMenuClosed(page, section)
+}
+
+/** File > Backup > ...: the submenu opens on click. */
+export async function chooseBackup(page: Page, item: 'menu-file-export-all' | 'menu-file-restore') {
+  await chooseMenu(page, 'file', 'menu-file-backup', { keepOpen: true })
+  await page.getByTestId(item).click()
+  await expectMenuClosed(page, 'file')
+}
+
+/** File > Save. */
+export const saveFromMenu = (page: Page) => chooseMenu(page, 'file', 'menu-file-save')
+
+/** Reads whether File > Save is enabled, leaving the menu closed again. */
+export async function saveEnabled(page: Page): Promise<boolean> {
+  await openMenu(page, 'file')
+  // Vuetify marks a disabled list item with a class only (no aria-disabled)
+  const disabled = await page
+    .getByTestId('menu-file-save')
+    .evaluate((el) => el.classList.contains('v-list-item--disabled'))
+  await page.keyboard.press('Escape')
+  await expectMenuClosed(page, 'file')
+  return !disabled
+}
+
+/** Settings > Language > English / Ukrainian. */
+export async function chooseLanguage(page: Page, language: 'uk' | 'en') {
+  await chooseMenu(page, 'settings', 'menu-settings-language', { keepOpen: true })
+  await page.getByTestId(`menu-language-${language}`).click()
+  await expectMenuClosed(page, 'settings')
+}
+
+/** Settings > Appearance: leaves the submenu with the mode and palette controls open. */
+export const openAppearance = (page: Page) =>
+  chooseMenu(page, 'settings', 'menu-settings-appearance', { keepOpen: true })
+
+/** Asserts which language the Settings > Language submenu marks as current. */
+export async function expectLanguage(page: Page, language: 'uk' | 'en') {
+  await chooseMenu(page, 'settings', 'menu-settings-language', { keepOpen: true })
+  await expect(page.getByTestId(`menu-language-${language}`)).toHaveAttribute(
+    'aria-current',
+    'true',
+  )
+  // a click outside closes the menu with its submenu (Escape only closes the innermost one)
+  await page.mouse.click(1, 1)
+  await expectMenuClosed(page, 'settings')
+}
+
+/** Polls File > Save until it is disabled (the editor is clean / read-only). */
+export const expectSaveDisabled = (page: Page) =>
+  expect.poll(() => saveEnabled(page), { timeout: 15_000 }).toBe(false)
+
+/** Polls File > Save until it is enabled (there is something to save). */
+export const expectSaveEnabled = (page: Page) =>
+  expect.poll(() => saveEnabled(page), { timeout: 15_000 }).toBe(true)

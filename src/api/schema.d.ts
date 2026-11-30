@@ -301,7 +301,11 @@ export interface paths {
     get: operations['api_panelstrash_get_collection']
     put?: never
     post?: never
-    delete?: never
+    /**
+     * Empties the trash: permanently deletes all of the caller's trashed panels.
+     * @description Active panels are untouched. An empty trash is not an error. Deleted in batches of 100 (each batch is atomic; a failure midway leaves the rest in the trash, repeat the call). A time budget of about 20 seconds stops between batches: `remaining: true` means trashed panels may be left, call again. Same rate limit as saving (429 with `Retry-After`).
+     */
+    delete: operations['api_panelstrash_delete']
     options?: never
     head?: never
     patch?: never
@@ -349,6 +353,26 @@ export interface paths {
      */
     put: operations['api_panels_idcontent_put']
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/panels/{id}/copy': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Save as: creates a NEW panel with the given name from the editor's current (possibly unsaved) content of an active panel.
+     * @description Body `{name, content}` (`content` as in `PUT /panels/{id}/content`, no `version`). The source panel must be an active panel of the caller (404 otherwise, also when trashed; checked before the body is validated). The name follows the create rules (`name.*` 422; taken by an active panel: 409 `panel_name_conflict`). The content is validated like a save (422, violation paths and ids refer to the SUBMITTED content); `layoutVersion` must be the current one (2): a lower value is 422 `layout_version.downgrade` (a copy is a new panel on the current layout). Then every content id is regenerated (they are global keys). Nothing is persisted on any error. The source panel is not changed. Same rate limit as saving (429). 201 is the new panel (version 2, the submitted `layoutVersion`) with its content and short-circuit warnings.
+     */
+    post: operations['api_panels_idcopy_post']
     delete?: never
     options?: never
     head?: never
@@ -868,6 +892,17 @@ export interface components {
       content: components['schemas']['PanelContent_noid']
       /** @description warnings only; a panel with short circuits is still saved */
       shortCircuits: components['schemas']['ShortCircuitGroup_noid'][]
+    }
+    /**
+     * @description A panel with its whole content tree; the response of every panel operation except the lists
+     *     (which return PanelListItem) and the deletes. All operations are owner-scoped: a foreign panel
+     *     is 404. JSON-LD is the default format so that collections carry `totalItems`.
+     */
+    'Panel.CopyPanelInput': {
+      /** @description the new panel's name (same rules as creating a panel) */
+      name: string
+      /** @description the editor's current, possibly unsaved content (same shape as saving the content) */
+      content: components['schemas']['PanelContent']
     }
     /**
      * @description A panel with its whole content tree; the response of every panel operation except the lists
@@ -2215,6 +2250,66 @@ export interface operations {
       }
     }
   }
+  api_panelstrash_delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The number of permanently deleted panels and whether more may remain. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            deleted: number
+            /** @description True when the time budget stopped the deletion and trashed panels may be left. */
+            remaining: boolean
+          }
+        }
+      }
+      /** @description Missing, expired or invalid token. */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description `rate_limited`; see `Retry-After`. */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
   api_panels_id_get: {
     parameters: {
       query?: never
@@ -2444,6 +2539,98 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['ViolationProblem']
         }
+      }
+    }
+  }
+  api_panels_idcopy_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Panel identifier */
+        id: string
+      }
+      cookie?: never
+    }
+    /** @description The new Panel resource */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Panel.CopyPanelInput']
+        'application/ld+json': components['schemas']['Panel.CopyPanelInput']
+      }
+    }
+    responses: {
+      /** @description The new panel with its content and short-circuit warnings. */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Panel.jsonld']
+          'application/json': components['schemas']['Panel']
+        }
+      }
+      /** @description Invalid input */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/ld+json': components['schemas']['Error.jsonld']
+          'application/problem+json': components['schemas']['Error']
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description Missing, expired or invalid token. */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Request origin or account not allowed. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The source panel does not exist, belongs to someone else or is trashed. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `panel_name_conflict`: the name is taken by an active panel (or by a concurrent request). */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `payload_too_large`: the request body is larger than 6 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation failed. */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ViolationProblem']
+        }
+      }
+      /** @description `rate_limited`; see `Retry-After`. */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
     }
   }

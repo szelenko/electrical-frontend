@@ -5,7 +5,9 @@ import {
   addRail,
   block,
   cableEnd,
+  chooseMenu,
   element,
+  expectSaveDisabled,
   id,
   mockApi,
   openAddDialog,
@@ -13,6 +15,7 @@ import {
   poleEnd,
   press,
   rail,
+  saveFromMenu,
   server,
   terminalEnd,
   wire,
@@ -234,13 +237,13 @@ test.describe('saving', () => {
     await open(page, s)
     await addRail(page)
     await expect(page.getByTestId('rail')).toHaveCount(2)
-    await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+    await saveFromMenu(page)
     await expect(page.getByText(saved)).toBeVisible()
     await expect(page.getByText('Збережено.', { exact: true })).toBeVisible()
     expect(s.puts).toHaveLength(1)
     expect(s.puts[0]?.version).toBe(4)
     expect((s.puts[0]?.content.rails as unknown[]).length).toBe(2)
-    await expect(page.getByRole('button', { name: 'Зберегти', exact: true })).toBeDisabled()
+    await expectSaveDisabled(page)
   })
 
   test('sends bends in millimetres with one decimal', async ({ page }) => {
@@ -257,7 +260,7 @@ test.describe('saving', () => {
     )
     await open(page, s)
     await addRail(page)
-    await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+    await saveFromMenu(page)
     await expect(page.getByText(saved)).toBeVisible()
     const wires = s.puts[0]!.content.wires as { bends: { x: number; y: number }[] }[]
     expect(wires[0]?.bends).toEqual([
@@ -274,7 +277,7 @@ test.describe('saving', () => {
     })
     await open(page, s)
     await addRail(page)
-    await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+    await saveFromMenu(page)
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toContainText('Щит змінено в іншому місці')
     // the server moved on while the dialog was open
@@ -296,13 +299,13 @@ test.describe('saving', () => {
     })
     await open(page, s)
     await addRail(page)
-    await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+    await saveFromMenu(page)
     await page.getByRole('button', { name: /^Продовжити редагування/ }).click()
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Зберегти', exact: true })).toBeDisabled()
+    await expectSaveDisabled(page)
     await addRail(page)
     await expect(page.getByTestId('rail')).toHaveCount(3)
-    await expect(page.getByRole('button', { name: 'Зберегти', exact: true })).toBeDisabled()
+    await expectSaveDisabled(page)
     expect(s.puts).toHaveLength(1)
   })
 
@@ -320,7 +323,7 @@ test.describe('saving', () => {
     s.shortCircuits = [{ sources: [id(2), id(3)], wireIds: [id(30), id(31)], terminals: [] }]
     await open(page, s)
     await addRail(page)
-    await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+    await saveFromMenu(page)
     await expect(page.getByText('Збережено. Увага: виявлено коротких замикань: 1.')).toBeVisible()
     await expect(page.getByText(saved)).toBeVisible()
   })
@@ -346,7 +349,7 @@ test.describe('saving', () => {
     })
     await open(page, s)
     await addRail(page)
-    await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+    await saveFromMenu(page)
     await expect(page.getByText('Елементи з помилками підсвічено на схемі.')).toBeVisible()
     await expect(page.getByText('content.wires — At most 5000 wires are allowed.')).toBeVisible()
     await expect(page.getByTestId('element')).toHaveClass(/violation/)
@@ -358,7 +361,7 @@ test.describe('saving', () => {
     )
     await open(page, s)
     await addRail(page)
-    await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+    await saveFromMenu(page)
     await expect(page.getByText('Елементи з помилками підсвічено на схемі.')).toBeVisible()
     expect(s.puts).toHaveLength(0)
   })
@@ -420,11 +423,11 @@ test.describe('unsaved changes guard', () => {
       messages.push(d.message())
       void d.dismiss()
     })
-    await page.getByRole('link', { name: 'Мої щити' }).click()
+    await chooseMenu(page, 'file', 'menu-file-panels')
     await expect(page).toHaveURL(/\/panels\/p1$/)
     expect(messages[0]).toContain('незбережені зміни')
     page.once('dialog', (d) => void d.accept())
-    await page.getByRole('link', { name: 'Мої щити' }).click()
+    await chooseMenu(page, 'file', 'menu-file-panels')
     await expect(page).toHaveURL(/\/$/)
   })
 
@@ -435,7 +438,7 @@ test.describe('unsaved changes guard', () => {
       asked = true
       void d.dismiss()
     })
-    await page.getByRole('link', { name: 'Мої щити' }).click()
+    await chooseMenu(page, 'file', 'menu-file-panels')
     await expect(page).toHaveURL(/\/$/)
     expect(asked).toBe(false)
   })
@@ -443,14 +446,14 @@ test.describe('unsaved changes guard', () => {
   test('after saving the editor is clean and leaves without asking', async ({ page }) => {
     await open(page, server(panelContent()))
     await addRail(page)
-    await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
+    await saveFromMenu(page)
     await expect(page.getByText(saved)).toBeVisible()
     let asked = false
     page.on('dialog', (d) => {
       asked = true
       void d.dismiss()
     })
-    await page.getByRole('link', { name: 'Мої щити' }).click()
+    await chooseMenu(page, 'file', 'menu-file-panels')
     await expect(page).toHaveURL(/\/$/)
     expect(asked).toBe(false)
   })
@@ -459,7 +462,7 @@ test.describe('unsaved changes guard', () => {
     await open(page, server(panelContent()))
     await addRail(page)
     page.once('dialog', (d) => void d.accept())
-    await page.getByRole('link', { name: 'Мої щити' }).click()
+    await chooseMenu(page, 'file', 'menu-file-panels')
     await expect(page).toHaveURL(/\/$/)
     await page.goBack()
     await expect(page.getByTestId('rail')).toHaveCount(2)
@@ -477,7 +480,7 @@ test.describe('read-only trashed panel', () => {
     )
     await expect(page.getByText('Щит знаходиться в кошику. Редагування вимкнено.')).toBeVisible()
     await expect(page.getByRole('toolbar')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Зберегти', exact: true })).toHaveCount(0)
+    await expectSaveDisabled(page)
     await expect(page.getByTestId('element')).toHaveCount(1)
   })
 })

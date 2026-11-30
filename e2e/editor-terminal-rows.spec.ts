@@ -9,6 +9,7 @@ import {
   press,
   rail,
   rowBlock,
+  saveFromMenu,
   server,
 } from './support'
 
@@ -83,7 +84,7 @@ test('a block added to the bottom row is dragged to the top row, saved and still
     page.getByRole('button', { name: /^Скасувати: Перемістити клемний блок/ }),
   ).toBeVisible()
 
-  await button(page, 'Зберегти').click()
+  await saveFromMenu(page)
   await expect(page.getByText('Усі зміни збережено')).toBeVisible()
   const saved = s.puts[0]!.content as unknown as SavedContent
   expect(saved.terminalRow).toHaveLength(1)
@@ -185,7 +186,7 @@ test('switching the input cables to the left re-lays the drawing, keeps the wire
   expect(ends.start).toEqual(ends.cable)
   expect(ends.end).toEqual(ends.pole)
 
-  await button(page, 'Зберегти').click()
+  await saveFromMenu(page)
   await expect(page.getByText('Усі зміни збережено')).toBeVisible()
   const saved = s.puts[0]!.content as unknown as SavedContent
   expect(saved.inputCableSide).toBe('left')

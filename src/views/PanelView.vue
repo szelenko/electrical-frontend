@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import PanelNameForm from '@/components/PanelNameForm.vue'
 import StatusNote from '@/components/StatusNote.vue'
@@ -8,7 +8,7 @@ import { useFullscreen } from '@/composables/useFullscreen'
 import { useAsyncForm } from '@/composables/useAsyncForm'
 import { ApiError } from '@/api/problem'
 import { panelsApi } from '@/api/panels'
-import { describeShortCircuit } from '@/domain/panelContent'
+import { describeShortCircuit, type PanelContent } from '@/domain/panelContent'
 import { violationText } from '@/domain/violation'
 import EditorToolbar from '@/editor/EditorToolbar.vue'
 import HeaderActions from '@/editor/HeaderActions.vue'
@@ -20,6 +20,7 @@ import { t } from '@/i18n'
 import { provideEditorContext } from '@/editor/useEditor'
 import { useEditorShortcuts } from '@/editor/useEditorShortcuts'
 import { useAuthStore } from '@/stores/auth'
+import { useEditorActionsStore, type EditorActions } from '@/stores/editorActions'
 import { usePanelEditorStore } from '@/stores/panelEditor'
 import { usePanelsStore } from '@/stores/panels'
 
@@ -27,6 +28,7 @@ const props = defineProps<{ id: string }>()
 
 const panels = usePanelsStore()
 const editor = usePanelEditorStore()
+const editorActions = useEditorActionsStore()
 const auth = useAuthStore()
 const router = useRouter()
 const ctx = provideEditorContext()
@@ -81,8 +83,18 @@ function confirmLeave(): boolean {
   if (!editor.dirty || deleted.value || auth.status === 'reloginNeeded') return true
   return window.confirm(t('panels.view.leaveConfirm'))
 }
-onBeforeRouteLeave(confirmLeave)
-onBeforeRouteUpdate((to) => (to.params.id === props.id ? true : confirmLeave()))
+// The user has already answered the question (menu: create / import, Save as). The answer holds for
+// the next guard only and only while the content is the one it was given for: any edit, or a
+// navigation that never happens, invalidates it.
+let approved: { id: string; content: PanelContent | null } | null = null
+function guardLeave(): boolean {
+  const answer = approved
+  approved = null
+  if (answer && answer.id === props.id && answer.content === editor.content) return true
+  return confirmLeave()
+}
+onBeforeRouteLeave(guardLeave)
+onBeforeRouteUpdate((to) => (to.params.id === props.id ? true : guardLeave()))
 
 function onBeforeUnload(e: BeforeUnloadEvent) {
   e.preventDefault()
@@ -118,7 +130,17 @@ async function renameAction(newName: string) {
   editor.noteRenamed(props.id, updated.name, updated.version)
 }
 
+/** Commits a text field that is still being edited (it commits on blur) so the value is not lost; focus returns to it. */
+async function flushPendingEdit() {
+  const el = document.activeElement
+  if (!(el instanceof HTMLElement) || el === document.body) return
+  el.blur()
+  await nextTick()
+  if (el.isConnected) el.focus({ preventScroll: true })
+}
+
 async function save() {
+  await flushPendingEdit()
   const result = await editor.save()
   if (result === 'saved') {
     conflictAcknowledged.value = false
@@ -129,6 +151,78 @@ async function save() {
     )
   }
 }
+
+// --- Save as ---
+const savingAs = ref(false)
+const saveAsName = ref('')
+const NAME_MAX = 100
+
+/** "<name> (copy)", the base name shortened so the result fits the name limit. */
+function defaultCopyName(base: string): string {
+  const full = t('panels.saveAs.defaultName', { name: base })
+  const chars = [...full]
+  if (chars.length <= NAME_MAX) return full
+  const overhead = [...t('panels.saveAs.defaultName', { name: '' })].length
+  return t('panels.saveAs.defaultName', {
+    name: [...base].slice(0, Math.max(1, NAME_MAX - overhead)).join(''),
+  })
+}
+
+async function openSaveAs() {
+  if (!hasPanel.value || editor.readOnly) return
+  await flushPendingEdit()
+  // invalid content is reported like a failed save, without a dialog
+  if (!editor.validateOpenContent()) return
+  saveAsName.value = defaultCopyName(editor.name)
+  savingAs.value = true
+}
+
+/** Sends the current content as a new panel and opens it; errors of the name show in the dialog. */
+async function saveAsAction(newName: string) {
+  const sent = editor.content
+  const result = await editor.saveAs(newName)
+  if (result.status !== 'created') return
+  const n = result.panel.shortCircuits.length
+  const unchanged = editor.content === sent
+  const notes: string[] = []
+  if (n > 0) notes.push(t('panels.view.savedWithShortCircuits', { n }))
+  else
+    notes.push(
+      t(unchanged ? 'panels.saveAs.created' : 'panels.saveAs.createdStayed', {
+        name: result.panel.name,
+      }),
+    )
+  if (n > 0 && !unchanged) notes.push(t('panels.saveAs.createdStayed', { name: result.panel.name }))
+  ctx.say(notes.join(' '), n > 0 ? 'error' : 'info')
+  savingAs.value = false
+  // Edits made while the request ran are not in the copy: stay here and keep them.
+  if (!unchanged) return
+  // Opening the copy replaces this session, so the draft does not survive (it is in the copy).
+  approved = { id: props.id, content: sent }
+  // on a failed or cancelled navigation the source stays open with its draft
+  await router.push({ name: 'panel', params: { id: result.panel.id } }).catch(() => undefined)
+  approved = null
+}
+
+/** Before create / import from the menu: commit the field, ask the leave question once. */
+async function askLeave(): Promise<boolean> {
+  await flushPendingEdit()
+  if (!confirmLeave()) return false
+  approved = { id: props.id, content: editor.content }
+  return true
+}
+
+// the app menu (and Ctrl+S / Ctrl+Shift+S) drive these while the editor is open
+const menuActions: EditorActions = {
+  save,
+  saveAs: openSaveAs,
+  confirmLeave: askLeave,
+  cancelLeave: () => {
+    approved = null
+  },
+}
+onMounted(() => editorActions.register(menuActions))
+onBeforeUnmount(() => editorActions.unregister(menuActions))
 
 /** The PDF / file export found the saved version stale: the usual conflict flow. */
 function onExportConflict(currentVersion: number | null) {
@@ -219,18 +313,6 @@ const errorText = computed(() => {
           </v-btn>
           <v-btn v-if="!editor.deletedAt" type="button" :disabled="pending" @click="remove">
             {{ t('common.delete') }}
-          </v-btn>
-          <v-btn
-            v-if="!editor.deletedAt"
-            type="button"
-            class="save"
-            color="primary"
-            variant="flat"
-            :disabled="!editor.canSave"
-            :title="editor.conflict ? t('panels.view.conflictSaveTitle') : undefined"
-            @click="save"
-          >
-            {{ editor.saving ? t('panels.view.saving') : t('common.save') }}
           </v-btn>
           <v-btn type="button" class="export-pdf" @click="exporting = true">
             {{ t('editor.export.button') }}
@@ -351,6 +433,23 @@ const errorText = computed(() => {
     <v-alert v-else-if="loadFailed" type="error" variant="tonal" density="compact">
       {{ t('panels.view.loadFailed') }}
     </v-alert>
+
+    <v-dialog v-model="savingAs" :persistent="editor.saving" max-width="28rem">
+      <v-card :title="t('panels.saveAs.title')" data-testid="save-as-dialog">
+        <v-card-text>
+          <PanelNameForm
+            :label="t('panels.saveAs.nameLabel')"
+            :submit-label="t('panels.saveAs.submit')"
+            :initial="saveAsName"
+            :action="saveAsAction"
+            cancellable
+            :cancel-disabled="editor.saving"
+            @done="savingAs = false"
+            @cancel="savingAs = false"
+          />
+        </v-card-text>
+      </v-card>
+    </v-dialog>
 
     <ExportPdfDialog v-if="hasPanel" v-model="exporting" @conflict="onExportConflict" />
 

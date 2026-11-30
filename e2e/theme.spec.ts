@@ -4,6 +4,7 @@ import {
   cableEnd,
   id,
   mockApi,
+  openAppearance,
   panelContent,
   rail,
   server,
@@ -119,7 +120,7 @@ test.describe('appearance menu', () => {
       if (r.method() === 'PUT' && r.url().endsWith('/me/theme')) puts.push(r.postDataJSON())
     })
     await page.goto('/panels/p1')
-    await page.getByTestId('appearance-menu').click()
+    await openAppearance(page)
     await page.getByTestId('palette-green').click()
     await page.getByTestId('mode-dark').click()
     await expect.poll(() => puts.at(-1)).toEqual({ mode: 'dark', palette: 'green' })
@@ -133,7 +134,7 @@ test.describe('appearance menu', () => {
     const background = () =>
       page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
     const scheme = () => page.evaluate(() => document.documentElement.style.colorScheme)
-    await page.getByTestId('appearance-menu').click()
+    await openAppearance(page)
     await page.getByTestId('mode-light').click()
     await expect(page.locator('.v-application')).toHaveClass(/v-theme--blueLight/)
     const light = await background()
@@ -176,7 +177,7 @@ test.describe('appearance menu', () => {
       route.fulfill({ status: 500, contentType: 'application/json', body: '{"type":"unknown"}' }),
     )
     await page.goto('/panels/p1')
-    await page.getByTestId('appearance-menu').click()
+    await openAppearance(page)
     await page.getByTestId('palette-orange').click()
     await expect(page.getByTestId('theme-not-saved')).toBeVisible()
     await expect(page.locator('.v-application')).toHaveClass(/v-theme--orangeLight/)

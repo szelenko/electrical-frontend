@@ -13,6 +13,7 @@ import { stubLayout } from '@/editor/__tests__/harness'
 import { useAuthStore } from '@/stores/auth'
 import { usePanelEditorStore } from '@/stores/panelEditor'
 import { mountView } from '@/test/mountView'
+import { menuItem, mountMenuBar, openMenu, unmountMenuBars } from '@/test/menu'
 import AccountView from '../AccountView.vue'
 import PanelView from '../PanelView.vue'
 import { hasDialog } from '@/test/a11y'
@@ -49,6 +50,7 @@ beforeEach(() => {
 })
 const mounted: VueWrapper[] = []
 afterEach(() => {
+  unmountMenuBars()
   for (const w of mounted.splice(0)) w.unmount()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
@@ -84,7 +86,9 @@ async function mountPanel(): Promise<Mounted> {
     attachTo: document.body,
   })
   mounted.push(wrapper)
+  mountMenuBar(pinia, router)
   await flushPromises()
+  await openMenu('file') // the menu items stay in the DOM once rendered
   return { wrapper, pinia, router, editor: usePanelEditorStore(), auth }
 }
 
@@ -99,31 +103,34 @@ async function edit(m: Mounted, v = 400) {
   m.editor.apply(updateInputCable(id(1), { voltage: v }), 'editor.history.changeVoltage')
   await nextTick()
 }
+/** File > Save of the app menu. */
+const saveItem = () => menuItem('menu-file-save')
 const apiError = (init: ConstructorParameters<typeof ApiError>[0]) => new ApiError(init)
 
 describe('PanelView: saving', () => {
   it('saves, shows the notice and the clean indicator, and disables the button again', async () => {
     const m = await mountPanel()
-    expect(button(m.wrapper, 'Зберегти').attributes('disabled')).toBeDefined()
+    expect(saveItem().attributes('disabled')).toBeDefined()
     await edit(m)
     await nextTick()
     expect(m.wrapper.text()).toContain('● Є незбережені зміни')
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(save).toHaveBeenCalledWith('p1', 3, m.editor.content)
     expect(m.wrapper.text()).toContain('Збережено.')
     expect(m.wrapper.text()).toContain('Усі зміни збережено')
-    expect(button(m.wrapper, 'Зберегти').attributes('disabled')).toBeDefined()
+    expect(saveItem().attributes('disabled')).toBeDefined()
   })
 
-  it('shows the button as busy while a save is in flight', async () => {
+  it('shows the menu item as busy while a save is in flight', async () => {
     const m = await mountPanel()
     await edit(m)
     let finish!: (p: Panel) => void
     save.mockReturnValueOnce(new Promise((r) => (finish = r)))
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await nextTick()
-    expect(button(m.wrapper, 'Збереження…').attributes('disabled')).toBeDefined()
+    expect(saveItem().attributes('disabled')).toBeDefined()
+    expect(saveItem().text()).toContain('Збереження…')
     finish(panelOf(m.editor.content as PanelContent, { version: 4 }))
     await flushPromises()
     expect(m.wrapper.text()).toContain('Усі зміни збережено')
@@ -136,7 +143,7 @@ describe('PanelView: saving', () => {
     save.mockImplementationOnce(async (_i, v, c) =>
       panelOf(c, { version: v + 1, shortCircuits: [group] }),
     )
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(m.wrapper.text()).toContain('Збережено. Увага: виявлено коротких замикань: 1.')
     expect(m.wrapper.text()).toContain('Короткі замикання: 1')
@@ -153,7 +160,7 @@ describe('PanelView: saving', () => {
       const m = await mountPanel()
       await edit(m)
       save.mockRejectedValueOnce(conflict())
-      await button(m.wrapper, 'Зберегти').trigger('click')
+      await saveItem().trigger('click')
       await flushPromises()
       expect(hasDialog(body())).toBe(true)
       const dialog = body().get('[role=alertdialog]')
@@ -166,7 +173,7 @@ describe('PanelView: saving', () => {
       const m = await mountPanel()
       await edit(m)
       save.mockRejectedValueOnce(conflict())
-      await button(m.wrapper, 'Зберегти').trigger('click')
+      await saveItem().trigger('click')
       await flushPromises()
       get.mockResolvedValueOnce(panelOf(world, { version: 9, name: 'Нова версія' }))
       await button(body(), /^Завантажити останню версію/).trigger('click')
@@ -183,7 +190,7 @@ describe('PanelView: saving', () => {
       const m = await mountPanel()
       await edit(m)
       save.mockRejectedValueOnce(conflict())
-      await button(m.wrapper, 'Зберегти').trigger('click')
+      await saveItem().trigger('click')
       await flushPromises()
       get.mockRejectedValueOnce(apiError({ status: 0, type: 'network', message: 'n' }))
       await button(body(), /^Завантажити останню версію/).trigger('click')
@@ -196,17 +203,17 @@ describe('PanelView: saving', () => {
       const m = await mountPanel()
       await edit(m)
       save.mockRejectedValueOnce(conflict())
-      await button(m.wrapper, 'Зберегти').trigger('click')
+      await saveItem().trigger('click')
       await flushPromises()
       await button(body(), /^Продовжити редагування/).trigger('click')
       expect(hasDialog(body())).toBe(false)
       expect(m.wrapper.text()).toContain('Збереження вимкнено')
-      expect(button(m.wrapper, 'Зберегти').attributes('disabled')).toBeDefined()
+      expect(saveItem().attributes('disabled')).toBeDefined()
       // editing still works
       await edit(m, 500)
       await nextTick()
       expect(m.editor.content?.inputCables[0]?.voltage).toBe(500)
-      expect(button(m.wrapper, 'Зберегти').attributes('disabled')).toBeDefined()
+      expect(saveItem().attributes('disabled')).toBeDefined()
       expect(save).toHaveBeenCalledTimes(1)
       // the banner offers the reload
       get.mockResolvedValueOnce(panelOf(world, { version: 9 }))
@@ -223,11 +230,11 @@ describe('PanelView: saving', () => {
     save.mockRejectedValueOnce(
       apiError({ status: 409, type: 'panel_content_id_conflict', message: 'ids' }),
     )
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(hasDialog(body())).toBe(false)
     expect(m.wrapper.text()).toContain('Конфлікт ідентифікаторів')
-    expect(button(m.wrapper, 'Зберегти').attributes('disabled')).toBeUndefined()
+    expect(saveItem().attributes('disabled')).toBeUndefined()
     expect(m.editor.dirty).toBe(true)
   })
 
@@ -235,7 +242,7 @@ describe('PanelView: saving', () => {
     const m = await mountPanel()
     await edit(m)
     save.mockRejectedValueOnce(apiError({ status: 404, type: 'unknown', message: 'nf' }))
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(m.wrapper.text()).toContain('Щит видалено або переміщено в кошик')
     expect(m.editor.dirty).toBe(true)
@@ -245,11 +252,11 @@ describe('PanelView: saving', () => {
     const m = await mountPanel()
     await edit(m)
     save.mockRejectedValueOnce(apiError({ status: 0, type: 'network', message: 'n' }))
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(m.wrapper.text()).toContain('Немає зв’язку з сервером')
     save.mockRejectedValueOnce(apiError({ status: 500, type: 'unknown', message: 'boom' }))
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(m.wrapper.text()).toContain('Не вдалося зберегти: boom')
   })
@@ -268,7 +275,7 @@ describe('PanelView: saving', () => {
         },
       }),
     )
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(m.wrapper.get(`[data-testid=element][data-id="${id(20)}"]`).classes()).toContain(
       'violation',
@@ -291,9 +298,9 @@ describe('PanelView: saving', () => {
         violations: { 'content.rails[0].elements[0].label': ['bad'] },
       }),
     )
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(m.wrapper.get(`[data-testid=element][data-id="${id(20)}"]`).classes()).not.toContain(
       'violation',
@@ -308,7 +315,7 @@ describe('PanelView: saving', () => {
     const m = await mountPanel()
     m.editor.apply(updateElement(id(20), { label: 'QF' }), 'editor.history.changeElementLabel')
     await nextTick()
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(save).not.toHaveBeenCalled()
     expect(m.wrapper.text()).toContain('Елементи з помилками підсвічено на схемі.')
@@ -321,7 +328,7 @@ describe('PanelView: saving', () => {
     const m = await mountPanel()
     await edit(m)
     save.mockRejectedValueOnce(apiError({ status: 401, type: 'token_invalid', message: 'x' }))
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     expect(m.wrapper.text()).toContain('Сесія завершилась')
     m.auth.status = 'reloginNeeded'
@@ -331,7 +338,7 @@ describe('PanelView: saving', () => {
     await nextTick()
     expect(m.wrapper.text()).not.toContain('Сесія завершилась')
     expect(m.editor.dirty).toBe(true) // the work is kept
-    expect(button(m.wrapper, 'Зберегти').attributes('disabled')).toBeUndefined()
+    expect(saveItem().attributes('disabled')).toBeUndefined()
   })
 })
 
@@ -369,7 +376,8 @@ describe('PanelView: read-only trashed panel', () => {
     get.mockResolvedValue(panelOf(world, { deletedAt: '2026-02-01T00:00:00+00:00' }))
     const m = await mountPanel()
     expect(m.wrapper.text()).toContain('Щит знаходиться в кошику. Редагування вимкнено.')
-    expect(m.wrapper.findAll('button').map((b) => b.text())).not.toContain('Зберегти')
+    expect(saveItem().attributes('disabled')).toBeDefined()
+    expect(menuItem('menu-file-save-as').attributes('disabled')).toBeDefined()
     expect(m.wrapper.findAll('button').map((b) => b.text())).not.toContain('Видалити')
     expect(m.wrapper.find('[role=toolbar]').exists()).toBe(false)
     expect(m.wrapper.find('[data-testid=panel-canvas]').exists()).toBe(true)
@@ -409,7 +417,7 @@ describe('PanelView: leaving with unsaved changes', () => {
   it('does not ask after a save made it clean', async () => {
     const m = await mountPanel()
     await edit(m)
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await saveItem().trigger('click')
     await flushPromises()
     await m.router.push('/')
     expect(confirm).not.toHaveBeenCalled()

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { vuetify } from '@/plugins/vuetify'
+import { menuItem, mountMenuBar, openMenu, unmountMenuBars } from '@/test/menu'
 import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
@@ -65,6 +66,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  unmountMenuBars()
   vi.useRealTimers()
   for (const w of mounted.splice(0)) w.unmount()
   vi.unstubAllGlobals()
@@ -92,7 +94,9 @@ async function mountPanel() {
     attachTo: document.body,
   })
   mounted.push(wrapper)
+  mountMenuBar(pinia, router)
   await flushPromises()
+  await openMenu('file')
   return { wrapper, editor: usePanelEditorStore() }
 }
 
@@ -215,7 +219,7 @@ describe('PanelView: 409 on export opens the conflict dialog', () => {
     save.mockRejectedValueOnce(
       apiError({ status: 409, type: 'panel_version_conflict', message: 's', currentVersion: 5 }),
     )
-    await button(m.wrapper, 'Зберегти').trigger('click')
+    await menuItem('menu-file-save').trigger('click')
     await flushPromises()
     await button(body(), t('panels.view.continueEditing')).trigger('click')
     await flushPromises()

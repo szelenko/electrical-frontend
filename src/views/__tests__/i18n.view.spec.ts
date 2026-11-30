@@ -16,6 +16,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePanelEditorStore } from '@/stores/panelEditor'
 import { ldList, ME, routeFetch } from '@/test/http'
 import { mountView } from '@/test/mountView'
+import { menuItem, mountMenuBar, openMenu, unmountMenuBars } from '@/test/menu'
 import { resetViewport, setViewport } from '@/test/viewport'
 import { useAsyncForm } from '@/composables/useAsyncForm'
 import HomeView from '../HomeView.vue'
@@ -35,8 +36,11 @@ afterEach(() => {
 describe('HomeView', () => {
   it('re-renders in English when the language is switched, and back', async () => {
     routeFetch({ 'GET /panels?page=1': () => ldList([], 0) })
-    const { wrapper } = await mountView(HomeView)
+    const { wrapper, pinia, router } = await mountView(HomeView)
+    mountMenuBar(pinia, router)
     await flushPromises()
+    const hamburger = () => document.querySelector('[data-testid="menu-compact"]')!
+    expect(hamburger().getAttribute('aria-label')).toBe('Меню')
     expect(wrapper.text()).toContain('У вас ще немає щитів')
     expect(wrapper.text()).toContain('Мої щити')
 
@@ -45,11 +49,13 @@ describe('HomeView', () => {
     expect(wrapper.text()).not.toContain('У вас ще немає щитів')
     expect(wrapper.text()).not.toContain('Мої щити')
     expect(wrapper.get('h1').text()).toBe('My panels')
-    expect(wrapper.get('nav').attributes('aria-label')).toBe('Navigation')
+    expect(hamburger().getAttribute('aria-label')).toBe('Menu')
 
     applyLocale('uk')
     await nextTick()
     expect(wrapper.get('h1').text()).toBe('Мої щити')
+    expect(hamburger().getAttribute('aria-label')).toBe('Меню')
+    unmountMenuBars()
   })
 })
 
@@ -125,7 +131,10 @@ describe('editor undo/redo titles follow the locale', () => {
 describe('PanelView: a server 422 violation is translated by code', () => {
   const world = buildWorld()
   const mounted: VueWrapper[] = []
-  afterEach(() => mounted.splice(0).forEach((w) => w.unmount()))
+  afterEach(() => {
+    unmountMenuBars()
+    mounted.splice(0).forEach((w) => w.unmount())
+  })
 
   async function mountPanel(mutate?: (c: typeof world) => void) {
     const pinia = createPinia()
@@ -152,7 +161,9 @@ describe('PanelView: a server 422 violation is translated by code', () => {
       attachTo: document.body,
     })
     mounted.push(wrapper)
+    mountMenuBar(pinia, router)
     await flushPromises()
+    await openMenu('file')
     return { wrapper, editor: usePanelEditorStore() }
   }
 
@@ -176,8 +187,7 @@ describe('PanelView: a server 422 violation is translated by code', () => {
   async function save(m: Awaited<ReturnType<typeof mountPanel>>) {
     m.editor.apply(updateInputCable(id(1), { voltage: 400 }), 'editor.history.changeVoltage')
     await nextTick()
-    const btn = m.wrapper.findAll('button').find((b) => b.text() === 'Зберегти')!
-    await btn.trigger('click')
+    await menuItem('menu-file-save').trigger('click')
     await flushPromises()
   }
 
@@ -230,10 +240,7 @@ describe('PanelView: a server 422 violation is translated by code', () => {
     const save = vi.spyOn(panelsApi, 'saveContent')
     m.editor.apply(updateInputCable(id(1), { voltage: 400 }), 'editor.history.changeVoltage')
     await nextTick()
-    await m.wrapper
-      .findAll('button')
-      .find((b) => b.text() === 'Зберегти')!
-      .trigger('click')
+    await menuItem('menu-file-save').trigger('click')
     await flushPromises()
     expect(save).not.toHaveBeenCalled()
     expect(m.wrapper.text()).toContain('content.railWidthModules — Значення має бути від 1 до 60.')
